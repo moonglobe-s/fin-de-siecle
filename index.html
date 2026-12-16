@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>달의 뒷면 · 치올코프스키</title>
+<meta name="claude:search" content="달의 뒷면을 걷는 2D 도트 탐험 게임 시제품. 메이드 옷을 입은 작은 캐릭터로 치올코프스키 충돌구를 걷다가, 꺼진 별빛 자리에서 작은 분홍 별을 찾아 트리 모양 바위 위로 돌려놓는다. 바위는 만두라고라는 초록 트리 생물로 변해 반짝이고, 잠든 촛불 생물 토끼쵸들이 깨어나 귀에 불을 밝힌다. 만두라고가 던져 준 열쇠로 가방을 열면 포이와 쿠이의 서랍장 상점이 펼쳐진다. 회색 모노톤과 분홍 포인트, 쯔꾸르풍 화면.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<style>
+/* VOICE: 조용하고 조금 기괴한 다크 메르헨, 말수 적은 게임 화면
+   IDEA: 쯔꾸르 RPG 한 장면 — 달의 뒷면 크레이터를 걷는 탑다운 맵
+   PICTURE: 화면 전체가 게임. UI는 가장자리의 작은 창과 아래 대화창뿐
+   COLOUR and TYPE: 검정·차콜·회색 모노톤, 포인트는 오페라핑크 하나 / Galmuri 도트 글꼴
+   LAYOUT: 꽉 찬 캔버스 위 오버레이 — 왼쪽 위 지역명, 오른쪽 위 소지품, 아래 대화창 */
+:root{color-scheme:dark;--bg:#141317;--panel:rgba(20,19,23,.92);--line:#8c8890;--ink:#efeef1;--dim:#8c8890;--pink:#ec3d84}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.6 'Galmuri11','Galmuri9',system-ui,sans-serif;-webkit-font-smoothing:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#game{position:fixed;inset:0}
+#game canvas{image-rendering:pixelated}
+.win{background:var(--panel);border:2px solid var(--line);box-shadow:0 0 0 2px #0c0b0e,inset 0 0 0 2px #2c2b31;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="game" aria-label="게임 화면"></div>
+
+<style>
+#area{position:fixed;left:12px;top:12px;max-width:calc(100% - 100px);padding:8px 14px;pointer-events:none;transition:opacity .8s}
+#area b{display:block;font-size:17px;font-weight:400}
+#area small{color:var(--dim);font-size:13px}
+#bag{position:fixed;right:12px;top:12px;display:flex;align-items:center;gap:10px;padding:8px 12px}
+#bag .slot{width:40px;height:40px;border:2px solid #57565d;border-radius:3px;display:grid;place-items:center;background:#1f1e23}
+#bag .slot img{width:28px;image-rendering:pixelated}
+#bag .slot[hidden]{display:none}
+#bag .slot{position:relative}#bag .slot i{position:absolute;right:1px;bottom:-1px;font-style:normal;font-size:10px;color:var(--ink);text-shadow:0 0 2px #000}
+#bag span{font-size:13px;color:var(--dim)}
+#bag.got span{color:var(--ink)}
+#msg{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100% - 24px));padding:14px 18px 16px;display:none}
+#msg.on{display:block}
+#msg .who{position:absolute;top:-14px;left:14px;padding:0 10px;font-size:13px;background:#141317;border:2px solid var(--line);border-radius:3px}
+#msg p{margin:0;min-height:3.2em}
+#msg .next{position:absolute;right:14px;bottom:6px;font-size:12px;color:var(--dim);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+#act{position:fixed;right:16px;bottom:16px;width:64px;height:64px;border-radius:50%;font:inherit;font-size:14px;color:var(--ink);display:none}
+#act.show{display:block}
+.touch #act{display:block}
+#help{position:fixed;left:12px;bottom:12px;font-size:12px;color:var(--dim);padding:6px 10px}
+#skip{position:fixed;left:12px;bottom:52px;font:inherit;font-size:13px;color:var(--ink);padding:8px 12px;cursor:pointer;z-index:5}#skip:hover{border-color:var(--pink);color:var(--pink)}#skip[hidden]{display:none}
+.touch #skip{bottom:16px}@media(max-width:600px){#skip{bottom:16px;left:8px;font-size:12px}}
+body.panel-open #skip{visibility:hidden}
+.touch #help{display:none}
+body:has(#msg.on) #help,body.panel-open #help{visibility:hidden}   /* the hint steps aside while someone is talking */
+@media(max-width:600px){#area{padding:5px 10px;left:8px;top:8px}#area b{font-size:13px}#area small{display:none}#bag{right:8px;top:8px;padding:5px}#bag .slot{width:30px;height:30px}#bag .slot img{width:22px}#bag span{display:none}#help{display:none}#msg{bottom:92px}}
+</style>
+<div id="area" class="win" style="opacity:0"><b>치올코프스키 충돌구</b><small>Tsiolkovskiy · 달의 뒷면</small></div>
+<div id="bag" class="win"><div class="slot" id="slot"></div><div class="slot" id="slot2" hidden><img src="assets/ember.png" alt=""></div><div class="slot" id="slot3" hidden><img src="assets/santa_hat.png" alt=""></div><div class="slot" id="slot4" hidden><img src="assets/seed_icon.png" alt=""><i id="seedn"></i></div><span id="bagtxt">소지품 없음</span></div>
+<div id="msg" class="win" role="status" aria-live="polite"><div class="who" id="who">…</div><p id="txt"></p><div class="next">▼</div></div>
+<button id="act" class="win" type="button">살피기</button>
+<button id="skip" class="win" type="button" hidden>스토리 건너뛰기 ▸▸</button>
+<div id="help" class="win">방향키·WASD 이동 · 클릭한 곳으로 걷기 · Space/Enter 살피기</div>
+
+<style>
+#start{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#2c2b31 0,#141317 70%);z-index:10;padding:20px}
+#start .card{width:min(460px,100%);padding:22px 24px;text-align:center;max-height:100%;overflow:auto}
+#start h1{font-size:24px;font-weight:400;margin:0 0 6px;line-height:1.3;text-wrap:balance;word-break:keep-all}
+@media(max-width:420px){#start h1{font-size:20px}}
+#start .copy{color:var(--dim);font-size:13px;margin:0 0 20px;white-space:pre-line}
+#start .frame{position:relative;width:220px;height:340px;margin:8px auto 6px}
+#start .frame .back{position:absolute;left:30px;top:52px;width:160px;height:240px;border-radius:50%;background:radial-gradient(ellipse at 50% 42%,#3a3640,#141317 72%)}
+#start .frame .art{position:absolute;inset:0;width:220px;height:340px;image-rendering:pixelated;pointer-events:none}
+#start .frame i{position:absolute;left:50px;top:112px;width:120px;height:120px;background-repeat:no-repeat;background-size:360px 480px;background-position:-120px 0;image-rendering:pixelated;opacity:0}
+#start .frame #q{position:absolute;left:30px;top:52px;width:160px;height:240px;display:grid;place-items:center;font-size:40px;color:#57565d}
+#start .frame.on i{opacity:1}#start .frame.on #q{display:none}
+#start .frame.shake{animation:shake .12s steps(2) infinite}
+@keyframes shake{50%{transform:translate(2px,-1px) rotate(1.2deg)}}
+#start .pvname{margin:4px 0 16px;min-height:1.6em}
+#start .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#start .draw,#start .go{font:inherit;font-size:15px;border-radius:4px;padding:10px 20px;cursor:pointer;min-height:44px}
+#start .draw{color:var(--ink);background:#1f1e23;border:2px solid #8c8890}
+#start .go{color:#141317;background:var(--ink);border:0}
+#start .go:disabled{opacity:.35;cursor:default}
+#start .go:focus-visible,#start .draw:focus-visible,#act:focus-visible{outline:2px solid var(--pink);outline-offset:3px}
+#start .note{margin-top:14px;font-size:12px;color:var(--dim)}
+#load{color:var(--dim);font-size:13px}
+</style>
+<div id="start">
+  <div class="card win">
+    <h1>달의 뒷면에 있는 작은 상점</h1>
+    <p class="copy">원한과 미련, 분노와 우울을 모아
+이상하고 귀여운 저주로 바꿔드립니다.</p>
+    <div id="load">달까지 가는 중…</div>
+    <div class="frame" id="frame" hidden><div class="back"></div><i id="pv"></i><span id="q">?</span><img class="art" src="assets/frame.png" alt=""></div>
+    <p class="pvname" id="pvname" hidden>액자 속에서 누가 나올까요?</p>
+    <div class="btns" id="btns" hidden>
+      <button class="draw" id="draw" type="button">액자 흔들기</button>
+      <button class="go" id="go" type="button" disabled>달에 내리기</button>
+    </div>
+    <p class="note">시제품 1–2단계 · 손님 여섯 중 하나가 액자에서 나와 달을 걷습니다</p>
+  </div>
+</div>
+
+
+<style>
+/* shop windows */
+#panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(10,9,12,.55);z-index:20;padding:16px}
+#panel.on{display:grid}
+body.panel-open #msg{visibility:hidden}
+body.in-shop #panel, body.in-shop #panel button{cursor:url(assets/cursor.png) 3 3,auto}
+body.in-shop #panel button:not([disabled]):hover{cursor:url(assets/cursor_hover.png) 3 3,pointer}
+#pnbody{position:relative;width:min(400px,100%);max-height:calc(100% - 10px);overflow:auto;padding:40px 16px 18px;background:#1c1b20;border:3px solid #8c8890;box-shadow:0 0 0 3px #0c0b0e,inset 0 0 0 3px #2c2b31,inset 0 0 0 5px #57565d;border-radius:4px;text-align:center}
+.pn-orn{position:absolute;left:50%;top:4px;transform:translateX(-50%);pointer-events:none}
+.pn-orn img{width:152px;image-rendering:pixelated;display:block}
+.pn-head{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:6px 8px;border:2px solid #8c8890;border-radius:3px;box-shadow:inset 0 0 0 2px #2c2b31}
+.pn-head h2{flex:1;margin:0;font-size:20px;font-weight:400;letter-spacing:.04em}
+.pn-deco{width:34px;color:#8c8890}
+.pn-ic{width:34px;height:34px;font:inherit;font-size:18px;line-height:1;color:var(--ink);background:#141317;border:2px solid #8c8890;border-radius:3px}
+.pn-ic:disabled{opacity:.3}
+.pn-ic:focus-visible,.pn-btn:focus-visible,.cell:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.px{image-rendering:pixelated;display:block;margin:0 auto}
+.pn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cell{font:inherit;color:var(--ink);background:#141317;border:2px solid #57565d;border-radius:3px;padding:10px 4px 6px;display:grid;gap:8px;justify-items:center}
+.cell span{display:block;width:100%;font-size:13px;border:2px solid #57565d;border-radius:3px;padding:2px 0}
+.cell:hover{border-color:var(--pink)}
+.cell img{height:68px}
+.pn-note{color:var(--dim);font-size:12px;margin:12px 0 0;word-break:keep-all}
+.pn-rec .big,.pn-pot .pot{position:relative;width:max-content;margin:4px auto 10px;padding:6px 18px}
+.tw{position:absolute;font-style:normal;color:#efeef1;font-size:14px;animation:tw 1.4s steps(3) infinite}
+.tw.a{left:0;top:4px}.tw.b{right:0;top:30px;animation-delay:.4s}.tw.c{left:8px;bottom:6px;animation-delay:.8s;font-size:10px}
+@keyframes tw{50%{opacity:.2}}
+.tag{display:inline-block;min-width:60%;font-size:18px;padding:4px 14px;border:3px double #c9c7cc;border-radius:4px;margin-bottom:10px}
+.pn-rec p,.pn-pay p,.pn-pot>p{margin:0 0 14px;word-break:keep-all}
+.pn-btn{font:inherit;font-size:15px;width:100%;min-height:44px;color:#fff;background:#8c1c4e;border:2px solid #ec3d84;box-shadow:inset 0 -3px 0 #5e1034;border-radius:4px;padding:8px 12px}
+.pn-btn.ghost{background:#141317;border-color:#8c8890;box-shadow:none}
+.pn-btn:disabled{opacity:.45;background:#2c2b31;border-color:#57565d;box-shadow:none}
+.row{display:flex;gap:8px}
+.mats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}
+.mat{border:2px solid #8c8890;border-radius:3px;padding:6px 0;background:#141317}
+.mat b{display:block;font-weight:400}.mat span{font-size:13px;color:var(--pink)}
+.mat.none{opacity:.4}.mat.none span{color:var(--dim)}
+.price{font-size:13px;color:var(--dim);margin-bottom:10px}.price b{color:var(--ink);font-weight:400}
+.bub{position:absolute;width:6px;height:6px;background:#ec3d84;border:1px solid #0c0b0e;opacity:0;animation:bub 1.6s steps(4) infinite}
+.bub.a{left:38%;top:14px}.bub.b{left:55%;top:10px;animation-delay:.5s}.bub.c{left:47%;top:18px;animation-delay:1s}.bub.d{left:62%;top:16px;animation-delay:.25s}
+@keyframes bub{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
+.brewing .pot{animation:stir .18s steps(2) infinite}
+@keyframes stir{50%{transform:translate(2px,-1px) rotate(1deg)}}
+.pn-book .spread{border:3px double #8c8890;padding:10px;background:#141317}
+.pn-book .page{aspect-ratio:3/4;max-height:300px;margin:0 auto;display:grid;place-items:center;background:repeating-linear-gradient(45deg,#1f1e23 0 6px,#232227 6px 12px);border:2px solid #57565d}
+.cover{display:grid;gap:6px;place-items:center;padding:20px;border:3px double #c9c7cc;background:#2c2b31}
+.cover b{font-size:18px;font-weight:400}.cover small,.ph small{color:var(--dim);display:block;font-size:12px}
+.ph{color:var(--ink)}
+.pn-pot canvas{width:100%;image-rendering:pixelated;border:3px double #8c8890;display:block;touch-action:none;margin-bottom:10px}
+.pn-pot .bar{height:6px;background:#2c2b31;margin:0 0 10px;border:1px solid #57565d}.pn-pot .bar i{display:block;height:100%;background:var(--pink)}
+.inpot{font-size:13px;color:var(--dim);margin:0 0 6px}.inpot b{color:var(--ink);font-weight:400}
+button.mat{font:inherit;color:var(--ink)}
+.pn-catch canvas{width:100%;image-rendering:pixelated;border:3px double #8c8890;display:block;touch-action:none}
+.pn-catch .bar{height:6px;background:#2c2b31;margin-top:8px;border:1px solid #57565d}.pn-catch .bar i{display:block;height:100%;width:100%;background:var(--pink)}
+.mat.sel{border-color:var(--pink);background:#2a1420}
+.nm{display:grid;gap:6px;font-size:13px;color:var(--dim);margin:4px 0 10px;text-align:left}
+.nm input{font:inherit;font-size:16px;color:var(--ink);background:#141317;border:2px solid #8c8890;border-radius:3px;padding:8px 10px}
+.nm input:focus{outline:2px solid var(--pink);outline-offset:1px}
+.charm-wrap{position:relative}
+.burning #charmimg{animation:burn 1.6s steps(8) forwards}
+.burning .charm-wrap::after{content:'';position:absolute;left:10%;right:10%;bottom:0;height:120px;background:linear-gradient(to top,rgba(255,138,61,.9),rgba(236,61,132,.6) 40%,transparent);mix-blend-mode:screen;animation:flame 1.6s steps(8) forwards}
+@keyframes burn{0%{clip-path:inset(0 0 0 0);filter:none}40%{filter:brightness(1.3) sepia(.6)}100%{clip-path:inset(0 0 100% 0);filter:brightness(.4)}}
+@keyframes flame{0%{transform:scaleY(.2);opacity:0}20%{opacity:1}100%{transform:scaleY(1.1) translateY(-120px);opacity:0}}
+.pn-map canvas{width:100%;image-rendering:pixelated;border:3px double #8c8890;display:block;margin-bottom:10px}
+.places{display:grid;gap:6px}
+.place{font:inherit;color:var(--ink);background:#141317;border:2px solid #8c8890;border-radius:3px;padding:8px 10px;text-align:left;display:grid;gap:2px}
+.place small{color:var(--dim);font-size:12px}.place:not([disabled]):hover{border-color:var(--pink)}
+.place[disabled]{opacity:.5}
+#bag.has-map{pointer-events:auto;cursor:pointer}#bag.has-map:hover{border-color:var(--pink)}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--dim)}
+</style>
+<div id="panel" role="dialog" aria-modal="true" aria-label="상점 창"><div id="pnbody"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<script>
+{
+const T=48, PINK=0xec3d84, OFF=0x2c2b31;
+// rock-토끼쵸: centre offset and width of each sprite's footprint, so its shadow sits right under it
+const RTK_SH={"rtk0": [0.0, 26], "rtk1": [-0.5, 26], "rtk2": [-1.0, 24], "rtk3": [0.0, 26], "rtk4": [0.0, 33], "rtk5": [-1.5, 24], "rtk6": [0.0, 18], "rtk7": [0.0, 35]};
+// wick tips of each 토끼쵸 sprite, relative to its bottom-centre
+const WICKS={"tokki_front":[[-6.0,-31],[6.0,-31]],"tokki_side":[[-7.0,-31],[2.5,-31]],"tokki_back":[[-8.0,-31],[5.5,-31]],"tokki_front_s":[[-3.5,-18],[3.5,-19]],"tokki_side_s":[[-4.0,-18],[2.0,-20]],"tokki_back_s":[[-4.5,-18],[3.0,-19]]};
+const $=id=>document.getElementById(id);
+const isTouch=matchMedia('(pointer:coarse)').matches; if(isTouch) document.body.classList.add('touch');
+let chosen='star', audio=null;
+
+/* ---------- start screen ---------- */
+const NAMES={poi:'포이',kui:'쿠이'};
+// the guests who can come out of the frame
+const GUESTS={star:'작은 별',candle:'별빛초',bunny:'달토끼',snake:'세마리의 뱀',rose:'홀로 남은 장미',trap:'파리지옥'}, CAST=Object.keys(GUESTS);
+Object.assign(NAMES,GUESTS);
+const josa=(w,a,b)=>{const c=w.charCodeAt(w.length-1)-0xac00;return w+((c>=0&&c<11172&&c%28)?a:b)};
+const show=c=>{$('pv').style.backgroundImage=`url(assets/${c}_walk.png)`;$('frame').classList.add('on')};
+$('draw').addEventListener('click',()=>{
+  // shuffle inside the frame, slowing down, then stop on a random guest
+  const btn=$('draw'); btn.disabled=true; $('go').disabled=true; $('frame').classList.add('shake'); $('pvname').textContent='두근두근…';
+  const final=CAST[Math.floor(Math.random()*CAST.length)]; let i=0, k=Math.floor(Math.random()*CAST.length);
+  const steps=[60,60,70,70,80,90,100,120,140,170,210,260,320];
+  const tick=()=>{
+    if(i<steps.length){ show(CAST[(k++)%CAST.length]); setTimeout(tick,steps[i++]); return; }
+    show(final); chosen=final; $('frame').classList.remove('shake');
+    $('pvname').textContent=`액자 속에서 ${josa(NAMES[final],'이','가')} 나왔어요!`;
+    btn.disabled=false; btn.textContent='다시 흔들기'; $('go').disabled=false; $('go').focus();
+  };
+  tick();
+});
+$('go').addEventListener('click',()=>{
+  try{audio=new (window.AudioContext||window.webkitAudioContext)();}catch(e){audio=null}
+  if(!game) return; $('start').remove(); game.scene.start('moon',{who:chosen});
+});
+
+/* ---------- tiny sound kit (WebAudio, no files) ---------- */
+function tone(freq,dur,type='sine',vol=.08,when=0){
+  if(!audio) return; const t=audio.currentTime+when, o=audio.createOscillator(), g=audio.createGain();
+  o.type=type; o.frequency.value=freq; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t+dur);
+}
+const sfx={
+  off:()=>tone(220,.12,'square',.03),
+  click:()=>{tone(1400,.04,'square',.04);tone(700,.05,'square',.03,.04)},
+  bell:()=>{[2637,3136].forEach((f,i)=>tone(f,.25,'triangle',.05,i*.07));tone(1760,.6,'sine',.04,.16)},
+  step:()=>tone(90+Math.random()*20,.05,'triangle',.02),
+  rise:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,'triangle',.04,i*.12)),
+  bloom:()=>{[392,523,659,784].forEach((f,i)=>tone(f,1.6,'sine',.05,i*.05));tone(1568,1.2,'triangle',.03,.3)},
+  pop:()=>tone(700+Math.random()*300,.08,'square',.025),
+  fire:()=>{tone(180,.18,'sawtooth',.02);tone(1200+Math.random()*400,.12,'triangle',.03,.05)},
+  thud:()=>tone(70,.18,'triangle',.08),
+  open:()=>[784,988,1175,1568].forEach((f,i)=>tone(f,.4,'triangle',.05,i*.09))
+};
+
+/* ---------- message window ---------- */
+const queue=[]; let msgOpen=false, onIdle=null;
+function say(who,text){queue.push([who,text]); if(!msgOpen) nextMsg();}
+function whenRead(fn){ if(!msgOpen&&!queue.length) fn(); else onIdle=fn; }   // run fn once every message has been read
+function nextMsg(){
+  const m=queue.shift();
+  if(!m){$('msg').classList.remove('on'); msgOpen=false; if(onIdle){const f=onIdle;onIdle=null;f()} return}
+  msgOpen=true; $('who').textContent=m[0]; $('txt').textContent=m[1]; $('msg').classList.add('on');
+}
+$('msg').addEventListener('pointerdown',e=>{e.stopPropagation(); nextMsg()});
+
+/* ---------- the scene ---------- */
+class Moon extends Phaser.Scene{
+  constructor(){super('moon')}
+  init(d){this.who=d.who||'star'; this.after=!!d.after}
+  create(){
+    this.cut=false; this.intro=false; this.path=[]; this.bagObj=null; this.relights=0; this.hat=null;
+    const M=this.cache.json.get('map'); this.M=M;
+    const W=M.width*T, H=M.height*T;
+    const map=this.make.tilemap({data:M.ground,tileWidth:T,tileHeight:T});
+    map.createLayer(0,map.addTilesetImage('tiles'),0,0);
+
+    // big props: craters lie on the ground, rocks and debris stand up and sort by depth
+    this.sleepers=[];
+    for(const p of M.props||[]){
+      const im=this.add.image(p.x*T,p.y*T,p.kind).setOrigin(.5,1).setFlipX(!!p.flip);
+      if(p.sc) im.setScale(p.sc);   // rock-토끼쵸 come in whole-pixel sizes
+      im.setDepth(p.kind.startsWith('crater')?1:p.y*T);
+      if(p.kind.startsWith('tokki')||p.kind.startsWith('stone')||p.kind.startsWith('rtk')){      // soft shadow on the ground
+        const rs=RTK_SH[p.kind], sc=p.sc||1; const w=rs?rs[1]*sc*.98:im.width*(p.kind.startsWith('tokki')?.95:1.0);
+        this.add.ellipse(im.x+(rs?(p.flip?-rs[0]:rs[0])*sc:p.kind.startsWith('stone')?3:0),im.y-1,w,Math.max(5,Math.round(w*.2)),0x0c0b0e,.55).setDepth(p.y*T-1);
+      }
+      if(p.kind.startsWith('tokki')){            // sleeping 토끼쵸: slow breathing + drifting z
+        this.tweens.add({targets:im,scaleY:{from:1,to:1.05},duration:1400+Math.random()*500,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+        const z=this.add.text(im.x+(p.flip?-1:1)*im.width*.35,im.y-im.height,'z',{fontFamily:'Galmuri11',fontSize:'11px',color:'#c9c7cc'}).setDepth(9500).setAlpha(0);
+        this.tweens.add({targets:z,y:z.y-16,alpha:{from:.9,to:0},duration:1800,repeat:-1,delay:Math.random()*1800});
+        im.tk={kind:p.kind,flip:!!p.flip,z};
+        this.sleepers.push(im);
+      }
+    }
+    // a few stones float above the ground, bobbing slowly; their shadows stay below
+    for(const f of M.floaters||[]){
+      const gx=f.x*T, gy=f.y*T, im=this.add.image(gx,gy-f.lift,f.kind).setOrigin(.5,1).setDepth(gy+2);
+      const w=Math.max(6,im.width*.8), sh=this.add.ellipse(gx,gy,w,Math.max(3,Math.round(w*.22)),0x0c0b0e,.45).setDepth(gy-1);
+      const amp=4+Math.random()*3, dur=1500+Math.random()*900;
+      this.tweens.add({targets:im,y:gy-f.lift-amp,duration:dur,yoyo:true,repeat:-1,ease:'Sine.easeInOut',delay:Math.random()*800,
+        onUpdate:()=>{const k=(gy-f.lift-im.y)/amp; sh.setScale(1-.18*k,1-.18*k).setAlpha(.45-.12*k)}});
+    }
+    // central peak
+    const pb=(M.peak.y+M.peak.h)*T+12;
+    this.peak=this.add.image((M.peak.x+M.peak.w/2)*T,pb,'peak').setOrigin(.5,1).setDepth(pb);
+
+    // a star made of small pink dots, floating over the tip of the tree-shaped rock
+    const ph=this.textures.get('peak').getSourceImage().height;
+    const tx=(M.peak.x+M.peak.w/2)*T, tipY=pb-ph, R=46, r=19, cy=tipY-R-4;
+    this.treeX=tx; this.treeY=cy-R;
+    const star=[]; for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5, rr=i%2?r:R; star.push(new Phaser.Geom.Point(tx+Math.cos(a)*rr,cy+Math.sin(a)*rr))}
+    const poly=new Phaser.Geom.Polygon(star);
+    this.glow=this.add.container(0,0).setDepth(8998);
+    for(const [rad,al] of [[78,.035],[58,.045],[38,.06]]) this.glow.add(this.add.circle(tx,cy,rad,PINK,al).setBlendMode('ADD'));
+    this.dots=[];
+    for(let y=cy-R+2;y<=cy+R;y+=7) for(let x=tx-R;x<=tx+R;x+=7){
+      if(!Phaser.Geom.Polygon.Contains(poly,x,y)) continue;
+      const halo=this.add.circle(x,y,5,PINK,.25).setDepth(9000).setBlendMode('ADD');
+      const dot=this.add.rectangle(x,y,4,4,PINK).setDepth(9001);
+      this.tweens.add({targets:halo,alpha:{from:.12,to:.32},duration:600+Math.random()*700,yoyo:true,repeat:-1,delay:Math.random()*600});
+      this.dots.push({halo,dot});
+    }
+    this.state='lit';  // lit → dark → left → found → taken → bloom → gift → opening
+    this.pb=pb; this.tipY=tipY;
+
+    // 만두라고: what the rock becomes once the star is back on top (hidden for now)
+    this.mandu=this.add.image(tx,pb,'mandu').setOrigin(.5,1).setDepth(pb).setVisible(false);
+
+    // the small star (hidden until the guest comes back to the spot)
+    this.spot={x:tx,y:(M.spot.y+.55)*T};
+    this.bell=this.add.image(this.spot.x,this.spot.y,'pstar').setAlpha(0).setDepth(this.spot.y);
+    this.sparkle=this.add.circle(this.spot.x,this.spot.y-6,14,PINK,0).setBlendMode('ADD').setDepth(this.spot.y+1);
+
+    // guest
+    const s=M.start;
+    this.p=this.add.sprite((s.x+.5)*T,(s.y+.9)*T,this.who,1).setOrigin(.5,.94);
+    for(const [k,row] of [['down',0],['left',1],['right',2],['up',3]]){
+      this.anims.create({key:`${this.who}-${k}`,frames:this.anims.generateFrameNumbers(this.who,{frames:[row*3,row*3+1,row*3+2,row*3+1]}),frameRate:7,repeat:-1});
+    }
+    this.face='up'; this.p.setFrame(3*3+1);
+
+    // camera
+    const cam=this.cameras.main; cam.setBounds(0,0,W,H); cam.setRoundPixels(true); cam.centerOn(this.p.x,this.p.y);
+    // the crater starts dim; the 토끼쵸's candle ears are what light it up later
+    // (a plain see-through veil rather than a shader, so every phone shows it the same)
+    this.veil=this.add.rectangle(W/2,H/2,W+3000,H+3000,0x05040a,.3).setDepth(9450);
+    const fit=()=>{const z=Math.max(1,Math.min(4*DPR,Math.floor(Math.min(innerWidth/(9*T),innerHeight/(6.5*T))*DPR+ZR)));cam.setZoom(Math.max(z,Math.ceil(Math.max(this.scale.width/W,this.scale.height/H))))};   // never smaller than the crater, so no empty band on tall phones
+    fit(); this.scale.on('resize',fit); this.events.once('shutdown',()=>this.scale.off('resize',fit));
+
+    // input
+    this.keys=this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,Z');
+    this.input.keyboard.on('keydown',e=>{
+      if(['Space','Enter','KeyZ'].includes(e.code)){ if(msgOpen) nextMsg(); else if(!this.cut) this.act(); }
+    });
+    this.path=[];
+    this.input.on('pointerdown',ptr=>{
+      if(msgOpen){nextMsg(); return}
+      const wx=ptr.worldX, wy=ptr.worldY;
+      if(this.cut) return;
+      if(this.state==='found' && Phaser.Math.Distance.Between(wx,wy,this.spot.x,this.spot.y)<T && this.near(1.6)){this.act();return}
+      if((this.state==='gift'||this.state==='done') && this.bagObj && Phaser.Math.Distance.Between(wx,wy,this.bagObj.x,this.bagObj.y-10)<T*.8 && this.nearBag(1.8)){this.act();return}
+      this.walkTo(Math.floor(wx/T),Math.floor(wy/T));
+    });
+    $('act').onclick=()=>{ if(msgOpen) nextMsg(); else if(this.scene.isActive()&&!this.cut) this.act(); };
+
+    // area banner
+    $('area').innerHTML='<b>치올코프스키 충돌구</b><small>Tsiolkovskiy · 달의 뒷면</small>'; $('help').textContent='방향키·WASD 이동 · 클릭한 곳으로 걷기 · Space/Enter 살피기';
+    document.body.classList.remove('in-shop');
+    const area=$('area'); area.style.opacity=1; setTimeout(()=>area.style.opacity=.55,4500);
+    // story skip: straight to the crater after the story — 만두라고 awake, 토끼쵸 lit, the bag on the ground
+    const skip=$('skip'); skip.hidden=!!this.after;
+    skip.onclick=()=>{ if(!this.scene.isActive()) return; sfx.click(); skip.hidden=true;
+      queue.length=0; onIdle=null; msgOpen=false; $('msg').classList.remove('on'); closePanel&&panelOpen&&closePanel();
+      if(!MATS.미련) MATS.미련=1;
+      this.cameras.main.fadeOut(300,20,19,23); this.cameras.main.once('camerafadeoutcomplete',()=>this.scene.restart({who:this.who,after:true})) };
+    this.events.once('shutdown',()=>{ skip.hidden=true });
+    if(this.after){ this.restore(); return }
+    // intro: look up at the far peak and its lights, then come back to the guest
+    // first the guest lands on the moon, then the camera looks up at the far star
+    this.intro=true;
+    const py=this.p.y; this.p.setY(py-70).setAlpha(0);
+    this.tweens.add({targets:this.p,y:py,alpha:1,duration:700,ease:'Bounce.easeOut',delay:300,onComplete:()=>{
+      sfx.thud(); this.add.ellipse(this.p.x,py-2,30,7,0x0c0b0e,.5).setDepth(py-1).setAlpha(.6);
+      for(let i=0;i<8;i++){const d=this.add.rectangle(this.p.x,py-3,2,2,0xc9c7cc).setDepth(py+1),a=Math.PI+i/7*Math.PI;
+        this.tweens.add({targets:d,x:d.x+Math.cos(a)*-18,y:d.y-Math.random()*6,alpha:0,duration:500,onComplete:()=>d.destroy()})}
+      const tag=this.add.text(this.p.x,py-52,NAMES[this.who],{fontFamily:'Galmuri11',fontSize:'11px',color:'#efeef1',backgroundColor:'#141317',padding:{x:4,y:1}}).setOrigin(.5).setDepth(9800);
+      this.tweens.add({targets:tag,alpha:0,delay:1600,duration:500,onComplete:()=>tag.destroy()});
+    }});
+    this.time.delayedCall(2300,()=>cam.pan(tx,cy+40,1400,'Sine.easeInOut'));
+    this.time.delayedCall(3800,()=>say('달의 뒷면','멀리 트리 모양 검은 바위 위에 분홍 점들이 모여 별 하나를 이루고 있다.'));
+    this.time.delayedCall(5400,()=>cam.pan(this.p.x,this.p.y,1100,'Sine.easeInOut',false,(c,prog)=>{
+      if(prog===1){cam.startFollow(this.p,true,.15,.15);cam.setFollowOffset(0,30);this.intro=false}
+    }));
+    this.stepT=0;
+  }
+
+  /* ---- grid helpers ---- */
+  free(tx,ty){const M=this.M; return tx>=0&&ty>=0&&tx<M.width&&ty<M.height&&!M.block[ty][tx]}
+  freeAt(x,y){ // feet box
+    for(const [dx,dy] of [[-10,-4],[10,-4],[-10,4],[10,4]]) if(!this.free(Math.floor((x+dx)/T),Math.floor((y+dy)/T))) return false;
+    return true;
+  }
+  walkTo(gx,gy){
+    const M=this.M, sx=Math.floor(this.p.x/T), sy=Math.floor((this.p.y-6)/T);
+    if(!this.free(gx,gy)){ // nearest free neighbour
+      let best=null; for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,1]]) if(this.free(gx+dx,gy+dy)){best=[gx+dx,gy+dy];break}
+      if(!best) return; [gx,gy]=best;
+    }
+    const prev=new Map(), key=(x,y)=>y*M.width+x, q=[[sx,sy]]; prev.set(key(sx,sy),null);
+    while(q.length){
+      const [x,y]=q.shift(); if(x===gx&&y===gy) break;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=key(nx,ny);
+        if(this.free(nx,ny)&&!prev.has(k)){prev.set(k,[x,y]);q.push([nx,ny])}}
+    }
+    if(!prev.has(key(gx,gy))) return;
+    const out=[]; let c=[gx,gy]; while(c){out.unshift(c); c=prev.get(key(c[0],c[1]))}
+    this.path=out.slice(1).map(([x,y])=>({x:(x+.5)*T,y:(y+.75)*T}));
+  }
+  near(r){return Phaser.Math.Distance.Between(this.p.x,this.p.y,this.spot.x,this.spot.y)<r*T}
+
+  /* ---- story beats ---- */
+  nearBag(r){return this.bagObj&&Phaser.Math.Distance.Between(this.p.x,this.p.y,this.bagObj.x,this.bagObj.y)<r*T}
+  canAct(){
+    const st=this.state, sl=this.sleepers.some(t=>Phaser.Math.Distance.Between(this.p.x,this.p.y,t.x,t.y-14)<T*1.3);
+    return (st==='found'&&this.near(1.6))||((st==='gift'||st==='done')&&this.nearBag(1.8))||sl||((st==='gift'||st==='done')&&this.near(2.6))||(this.near(2.2)&&(st==='dark'||st==='lit'));
+  }
+  act(){
+    if(this.state==='found' && this.near(1.6)){
+      this.state='taken'; sfx.bell();
+      this.tweens.add({targets:this.bell,y:this.bell.y-26,alpha:0,duration:500,ease:'Quad.easeIn'});
+      this.tweens.killTweensOf(this.sparkle); this.sparkle.setAlpha(0);
+      $('slot').innerHTML='<img src="assets/star.png" alt="">'; $('bagtxt').textContent='작은 별 · 미련'; MATS.미련=1; $('bag').classList.add('got');
+      $('act').classList.remove('show');
+      say('작은 별','손바닥만 한 분홍 별. 따뜻하게 두근거린다.');
+      say('미련의 재료','한 번 지나간 자리로 돌아와야만 보이는 것. 꺼져 버린 봉우리 위가 이 별의 자리였던 것 같다.');
+      whenRead(()=>this.bloom());
+    }else if(this.state==='gift' && this.nearBag(1.8)){
+      this.openBag();
+    }else if(this.state==='done' && this.nearBag(1.8)){
+      openPanel('enter');
+    }else if((this.state==='gift'||this.state==='done') && this.sleepers.some(t=>Phaser.Math.Distance.Between(this.p.x,this.p.y,t.x,t.y-14)<T*1.3)){
+      const im=this.sleepers.reduce((a,b)=>Phaser.Math.Distance.Between(this.p.x,this.p.y,a.x,a.y)<Phaser.Math.Distance.Between(this.p.x,this.p.y,b.x,b.y)?a:b);
+      this.toggleFlame(im);
+    }else if(this.sleepers.some(t=>Phaser.Math.Distance.Between(this.p.x,this.p.y,t.x,t.y-14)<T*1.3)){
+      if(this.state==='gift'||this.state==='done') say('토끼쵸','촛불 귀에 불이 붙은 채로 꼬물꼬물. 눈이 마주치자 고개를 갸웃한다.');
+      else say('토끼쵸','새근새근… 촛불 같은 귀가 꺼진 채로 깊이 잠들어 있다. 깨우지 말자.');
+    }else if((this.state==='gift'||this.state==='done') && this.near(2.6)){
+      this.talkMandu();
+    }else if(this.near(2.2) && this.state==='dark'){
+      say('…','봉우리 아래엔 아무것도 없다. 그런데 왠지 이 자리가 자꾸 마음에 걸린다.');
+    }else if(this.near(2.2) && this.state==='lit'){
+      say('…','분홍 별이 머리 위에서 조용히 반짝인다.');
+    }
+  }
+
+  /* the star goes home: it climbs onto the rock, the rock turns into 만두라고, the 토끼쵸 wake and light up,
+     and 만두라고 throws the guest a key and a bag */
+  async bloom(){
+    if(this.state!=='taken') return;
+    this.state='bloom'; this.cut=true; this.path=[];
+    const cam=this.cameras.main, z0=cam.zoom;
+    const wait=ms=>new Promise(r=>this.time.delayedCall(ms,r));
+    const tw=cfg=>new Promise(r=>this.tweens.add({...cfg,onComplete:()=>r()}));
+    const pan=(x,y,d)=>new Promise(r=>cam.pan(x,y,d,'Sine.easeInOut',true,(c,p)=>{if(p===1)r()}));
+    const zoom=(z,d)=>new Promise(r=>{if(Math.abs(cam.zoom-z)<.01)return r();cam.zoomTo(z,d,'Sine.easeInOut',true,(c,p)=>{if(p===1)r()})});
+    const arc=(obj,x1,y1,h,d,ease='Sine.easeInOut')=>{const x0=obj.x,y0=obj.y,o={t:0};
+      return tw({targets:o,t:1,duration:d,ease,onUpdate:()=>{const t=o.t;obj.x=x0+(x1-x0)*t;obj.y=y0+(y1-y0)*t-Math.sin(Math.PI*t)*h}})};
+    cam.stopFollow();
+    $('slot').innerHTML=''; $('bagtxt').textContent='소지품 없음'; $('bag').classList.remove('got');
+
+    // 1 — the star leaves the guest's hands and climbs to the tip of the rock
+    const st=this.add.image(this.p.x,this.p.y-40,'pstar').setDepth(9600);
+    const sg=this.add.circle(st.x,st.y,16,PINK,.35).setBlendMode('ADD').setDepth(9599);
+    const follow=()=>sg.setPosition(st.x,st.y);
+    this.events.on('update',follow);
+    sfx.rise();
+    pan(this.treeX,this.pb-110,1300);
+    await arc(st,this.treeX,this.tipY-6,60,1400);
+    // 2 — it settles on top and shines; the old dot-star fades away
+    st.setTexture('star_big');
+    for(const {dot} of this.dots) this.tweens.add({targets:dot,alpha:0,duration:500});
+    this.tweens.add({targets:sg,radius:{from:16,to:34},alpha:{from:.6,to:.25},duration:700,yoyo:true,repeat:-1});
+    this.burst(st.x,st.y,14,PINK);
+    await wait(900);
+    // 3 — the rock trembles and turns into 만두라고, the glowing tree
+    this.tweens.add({targets:this.peak,x:this.peak.x+2,duration:50,yoyo:true,repeat:9});
+    cam.shake(600,.004);
+    await wait(700);
+    cam.flash(500,255,250,252); sfx.bloom();
+    this.peak.setVisible(false); this.glow.setVisible(false);
+    this.mandu.setVisible(true).setAlpha(.2); this.tweens.add({targets:this.mandu,alpha:1,duration:500});
+    // a dark shadow pooled under 만두라고
+    const ms=this.add.container(0,0).setDepth(this.pb-2).setAlpha(0);
+    for(const [w,h,al] of [[1,1,.35],[.82,.8,.35],[.6,.6,.4]]) ms.add(this.add.ellipse(this.treeX+4,this.pb-8,this.mandu.width*.9*w,30*h,0x0c0b0e,al));
+    this.tweens.add({targets:ms,alpha:1,duration:500});
+    const mt=this.manduTip();
+    await tw({targets:st,x:mt.x,y:mt.y-8,duration:600,ease:'Back.easeOut'});
+    this.decorate();
+    await wait(1400);
+    // 4 — the 토끼쵸 wake up, nearest first, while the camera steps back to see them
+    const zo=Math.max(1,z0*.65);
+    await Promise.all([zoom(zo,900),pan(9*T,9.4*T,900)]);
+    const order=[...this.sleepers].sort((a,b)=>Phaser.Math.Distance.Between(a.x,a.y,this.treeX,this.pb)-Phaser.Math.Distance.Between(b.x,b.y,this.treeX,this.pb));
+    order.forEach((im,i)=>this.time.delayedCall(i*120,()=>this.wake(im)));
+    await wait(order.length*120+700);
+    // 5 — their candle ears catch fire one by one and the crater brightens
+    order.forEach((im,i)=>this.time.delayedCall(i*140,()=>this.ignite(im)));
+    this.brighten(order.length*140+800);
+    await wait(order.length*140+1000);
+    // 6 — 만두라고 throws a key to the guest and a bag onto the ground
+    await Promise.all([zoom(z0,700),pan(this.treeX,this.pb+30,700)]);
+    await tw({targets:this.mandu,scaleY:.94,scaleX:1.03,duration:160,yoyo:true,ease:'Quad.easeOut'});
+    const mo={x:this.treeX+this.mandu.width*.02,y:this.pb-this.mandu.height*.2};
+    const key=this.add.image(mo.x,mo.y,'key').setDepth(9600), bag=this.add.image(mo.x,mo.y,'bag').setOrigin(.5,1).setDepth(9600);
+    const land={x:10*T,y:9.8*T};
+    sfx.pop();
+    await Promise.all([
+      arc(key,this.p.x,this.p.y-30,70,900).then(()=>{key.destroy();sfx.bell();this.burst(this.p.x,this.p.y-30,8,PINK);
+        $('slot').innerHTML='<img src="assets/key.png" alt="">'; $('bagtxt').textContent='작은 열쇠'; $('bag').classList.add('got');}),
+      wait(250).then(()=>arc(bag,land.x,land.y,80,1000,'Quad.easeIn')).then(()=>{sfx.thud();cam.shake(160,.003);
+        this.add.ellipse(land.x,land.y-1,28,6,0x0c0b0e,.55).setDepth(land.y-1);
+        this.burst(land.x,land.y-4,6,0xc9c7cc);
+        bag.setDepth(land.y); return tw({targets:bag,scaleY:{from:.8,to:1},duration:220,ease:'Back.easeOut'});})
+    ]);
+    this.bagObj=bag;
+    this.bagGlow=this.add.circle(land.x,land.y-12,18,PINK,0).setBlendMode('ADD').setDepth(land.y+1);
+    this.tweens.add({targets:this.bagGlow,alpha:{from:0,to:.35},duration:900,yoyo:true,repeat:-1});
+    this.events.off('update',follow);
+    await pan(this.p.x,this.p.y-30,600);
+    cam.startFollow(this.p,true,.15,.15); cam.setFollowOffset(0,30);
+    this.state='gift'; this.cut=false; $('act').classList.add('show');
+    say('만두라고','…우물우물. 별을 돌려줘서 고마워. 이건 답례야.');
+    say('…','만두라고가 그물 입 사이로 작은 열쇠와 가방을 툭 던져 주었다.');
+    say('…','가방에 초승달 모양 잠금쇠가 달려 있다. 가방 앞에서 살피기를 누르면 열쇠로 열 수 있다.');
+  }
+  // coming back by map: the star is home, 만두라고 glows, the 토끼쵸 are awake and lit, the shop-bag waits
+  restore(){
+    const cam=this.cameras.main;
+    this.state='done'; this.veil.setAlpha(0);
+    this.peak.setVisible(false); this.glow.setVisible(false); for(const {dot,halo} of this.dots){dot.setAlpha(0);halo.setVisible(false)}
+    this.mandu.setVisible(true);
+    for(const [w,h,al] of [[1,1,.35],[.82,.8,.35],[.6,.6,.4]]) this.add.ellipse(this.treeX+4,this.pb-8,this.mandu.width*.9*w,30*h,0x0c0b0e,al).setDepth(this.pb-2);
+    const mt=this.manduTip(), st=this.add.image(mt.x,mt.y-8,'star_big').setDepth(9600);
+    this.tweens.add({targets:this.add.circle(st.x,st.y,20,PINK,.4).setBlendMode('ADD').setDepth(9599),radius:{from:16,to:34},alpha:{from:.6,to:.25},duration:700,yoyo:true,repeat:-1});
+    this.decorate();
+    for(const im of this.sleepers){ this.wake(im,true); this.ignite(im,true) }
+    const land={x:10*T,y:9.8*T};
+    this.add.ellipse(land.x,land.y-1,28,6,0x0c0b0e,.55).setDepth(land.y-1);
+    this.bagObj=this.add.image(land.x,land.y,'bag_open').setOrigin(.5,1).setDepth(land.y);
+    this.bagGlow=this.add.circle(land.x,land.y-14,18,PINK,0).setBlendMode('ADD').setDepth(land.y+1);
+    this.tweens.add({targets:this.bagGlow,alpha:{from:0,to:.35},duration:900,yoyo:true,repeat:-1});
+    this.p.setPosition(10.6*T,11.2*T); this.p.setFrame(3*3+1);
+    cam.startFollow(this.p,true,.15,.15); cam.setFollowOffset(0,30); cam.fadeIn(500,20,19,23);
+    $('act').classList.add('show'); setMapSlot(); if(SANTA.got) this.wearHat(false);
+  }
+  manduTip(){
+    const tex=this.textures, w=this.mandu.width, h=this.mandu.height;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(tex.getPixelAlpha(x,y,'mandu')>0) return {x:this.mandu.x-w/2+x+.5,y:this.mandu.y-h+y};
+    return {x:this.mandu.x,y:this.mandu.y-h};
+  }
+  burst(x,y,n,col){
+    for(let i=0;i<n;i++){const a=i/n*Math.PI*2+Math.random()*.3, r=18+Math.random()*16;
+      const b=this.add.rectangle(x,y,2,2,col).setDepth(9700);
+      this.tweens.add({targets:b,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r,alpha:0,duration:600+Math.random()*300,ease:'Quad.easeOut',onComplete:()=>b.destroy()});}
+  }
+  // twinkling lights and garlands strung over the green tree
+  decorate(){
+    const m=this.mandu, w=m.width, h=m.height, ox=m.x-w/2, oy=m.y-h, tex=this.textures;
+    const green=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return false;const c=tex.getPixel(x,y,'mandu');return c&&c.alpha>0&&c.green>c.red+12};
+    let n=0;
+    for(let tries=0;tries<900&&n<34;tries++){
+      const x=Math.random()*w, y=Math.random()*h*.7; if(!green(x,y)) continue;
+      const big=Math.random()<.35, col=Math.random()<.7?0xffe06a:0xfff6d8;
+      const g=this.add.container(ox+Math.round(x),oy+Math.round(y)).setDepth(m.depth+1).setAlpha(0);
+      g.add(this.add.rectangle(0,0,2,2,col)); if(big){g.add(this.add.rectangle(0,-2,1,2,col));g.add(this.add.rectangle(0,2,1,2,col));g.add(this.add.rectangle(-2,0,2,1,col));g.add(this.add.rectangle(2,0,2,1,col))}
+      g.add(this.add.circle(0,0,big?6:4,0xffd27a,.35).setBlendMode('ADD'));
+      this.tweens.add({targets:g,alpha:{from:.25,to:1},duration:500+Math.random()*700,yoyo:true,repeat:-1,delay:n*35});
+      n++;
+    }
+    // three drooping garlands of pink and white beads, lit in a chasing pattern
+    const tip=this.manduTip(); let k=0;
+    for(const [f,amp] of [[.26,4],[.42,6],[.6,8]]){
+      const yb=tip.y-oy+(h*.62)*f/ .62 *.95;
+      for(let x=0;x<w;x+=4){
+        const y=yb+Math.sin(x/w*Math.PI*3)*amp; if(!green(x,y)) continue;
+        const col=(k%2)?0xffffff:PINK, d=this.add.rectangle(ox+x,oy+Math.round(y),2,2,col).setDepth(m.depth+1).setAlpha(.3);
+        this.tweens.add({targets:d,alpha:1,duration:300,yoyo:true,repeat:-1,repeatDelay:900,delay:(k%8)*150}); k++;
+      }
+    }
+    this.tweens.add({targets:this.add.circle(m.x,m.y-h*.45,h*.75,0xffe6a0,.06).setBlendMode('ADD').setDepth(m.depth-1),alpha:{from:.04,to:.09},duration:1600,yoyo:true,repeat:-1});
+  }
+  wake(im,quiet){
+    const tk=im.tk; this.tweens.killTweensOf(im); this.tweens.killTweensOf(tk.z); tk.z.destroy();
+    im.setScale(1).setTexture(tk.kind+'A'); if(quiet) return; sfx.pop();
+    this.tweens.add({targets:im,y:im.y-5,duration:130,yoyo:true,ease:'Quad.easeOut'});
+  }
+  ignite(im,quiet){
+    const tk=im.tk, wk=WICKS[tk.kind]||[]; im.setTexture(tk.kind+'L'); if(!quiet) sfx.fire();
+    tk.fx=[]; tk.lit=true;
+    for(const [r,a] of [[22,.05],[13,.06]]) tk.fx.push(this.add.circle(im.x,im.y-im.height*.7,r,0xffc890,a).setBlendMode('ADD').setDepth(im.depth-1));
+    for(const [dx,dy] of wk){
+      const f=this.add.sprite(im.x+(tk.flip?-dx:dx),im.y+dy+2,'flame',0).setOrigin(.5,1).setDepth(im.depth+1).play('flame'); tk.fx.push(f);
+      f.anims.setProgress(Math.random());
+      this.tweens.add({targets:f,scaleY:{from:.2,to:1},duration:260,ease:'Back.easeOut'});
+      const g=this.add.circle(f.x,f.y-5,6,0xffb05a,.22).setBlendMode('ADD').setDepth(im.depth+2); tk.fx.push(g);
+      this.tweens.add({targets:g,alpha:{from:.2,to:.4},scale:{from:.9,to:1.15},duration:180+Math.random()*120,yoyo:true,repeat:-1});
+    }
+  }
+  // blow a 토끼쵸's ears out, or light them again; three relights earn a spark of its fire
+  toggleFlame(im){
+    const tk=im.tk;
+    if(tk.lit){
+      for(const o of tk.fx){ this.tweens.killTweensOf(o); o.destroy() } tk.fx=[]; tk.lit=false; im.setTexture(tk.kind+'A');
+      sfx.step(); this.puff(im,'후—');
+      for(let i=0;i<5;i++){ const d=this.add.rectangle(im.x+(Math.random()-.5)*14,im.y-im.height,2,2,0x8c8890).setDepth(9500);
+        this.tweens.add({targets:d,y:d.y-14-Math.random()*8,alpha:0,duration:700,onComplete:()=>d.destroy()}) }
+    }else{
+      this.ignite(im); this.puff(im,'화르륵');
+      this.relights++;
+      if(this.relights===3&&!EMBER.got){ EMBER.got=true; MATS['불씨']=(MATS['불씨']||0)+1; refreshBag(); sfx.bell();
+        this.burst(im.x,im.y-im.height,12,0xffb05a);
+        say('토끼쵸의 불씨','불을 껐다 켰다 세 번. 토끼쵸가 귀 끝의 작은 불씨 하나를 떼어 건네주었다.');
+        say('…','따뜻한 불씨. 언젠가 다른 곳에서 쓸 일이 생길 것 같다.') }
+    }
+  }
+  puff(im,t){ const tx=this.add.text(im.x,im.y-im.height-10,t,{fontFamily:'Galmuri11',fontSize:'10px',color:'#efeef1'}).setOrigin(.5).setDepth(9700);
+    this.tweens.add({targets:tx,y:tx.y-12,alpha:{from:1,to:0},duration:800,onComplete:()=>tx.destroy()}) }
+  // 만두라고 talks — and the first time, gives the guest a Santa hat
+  talkMandu(){
+    if(!SANTA.got){
+      SANTA.got=true;
+      say('만두라고','…우물우물. 별을 돌려준 손님이구나. 여긴 원래 크리스마스가 오던 곳이야.');
+      say('만두라고','그물 입이라 노래는 못 하지만… 이거라도 써. 나무 꼭대기에 걸려 있던 거야.');
+      whenRead(()=>{ sfx.bell(); refreshBag(); this.wearHat(true); say('산타 모자','산타 모자를 얻었다! 손님 머리 위에 폭 씌워졌다.') });
+    }else{
+      const l=['…우물우물. 모자 잘 어울려.','토끼쵸들 불은 너무 자주 끄지 마. 귀가 시려워해.','별이 돌아온 뒤로 꿈에서 종소리가 들려.'];
+      say('만두라고',l[(this.mn=(this.mn||0)+1)%l.length]);
+    }
+  }
+  wearHat(pop){
+    if(this.hat) return;
+    this.hat=this.add.image(this.p.x,this.p.y-40,'santa_hat').setOrigin(.5,1);
+    const f=()=>{ if(this.hat&&this.p) this.hat.setPosition(Math.round(this.p.x+2),Math.round(this.p.y-36)).setDepth(this.p.depth+1) };
+    this.events.on('update',f); this.events.once('shutdown',()=>this.events.off('update',f));
+    if(pop) this.tweens.add({targets:this.hat,scale:{from:2,to:1},duration:300,ease:'Back.easeOut'});
+  }
+  brighten(d){
+    this.tweens.add({targets:this.veil,alpha:0,duration:d,ease:'Sine.easeInOut'});
+  }
+  openBag(){
+    this.state='opening'; this.cut=true; this.path=[]; $('act').classList.remove('show');
+    const bag=this.bagObj; this.tweens.killTweensOf(this.bagGlow); this.bagGlow.setAlpha(0);
+    $('slot').innerHTML=''; $('bagtxt').textContent='소지품 없음'; $('bag').classList.remove('got');
+    say('…','초승달 잠금쇠에 열쇠를 꽂아 돌린다. 딸깍.');
+    whenRead(()=>{
+      sfx.click();
+      this.tweens.add({targets:bag,angle:{from:-4,to:4},duration:70,yoyo:true,repeat:6,onComplete:()=>{
+        bag.setAngle(0).setTexture('bag_open'); sfx.open(); this.burst(bag.x,bag.y-18,12,PINK);
+        this.tweens.add({targets:bag,scale:{from:.6,to:1},duration:300,ease:'Back.easeOut'});
+        this.time.delayedCall(900,()=>{
+          const cam=this.cameras.main; cam.stopFollow(); cam.pan(bag.x,bag.y-20,500,'Sine.easeInOut');
+          cam.fadeOut(700,20,19,23);
+          cam.once('camerafadeoutcomplete',()=>this.scene.start('shop',{who:this.who}));
+        });
+      }});
+    });
+  }
+  lightsOut(){
+    if(this.cut||this.state!=='lit') return;
+    const d=Phaser.Math.Distance.Between(this.p.x,this.p.y,this.spot.x,this.spot.y)/T;
+    if(d>3.2) return;
+    const cam=this.cameras.main; this.cut=true; this.path=[];
+    const set=on=>{ for(const {halo,dot} of this.dots){dot.setFillStyle(on?PINK:OFF); halo.setVisible(on)} this.glow.setVisible(on) };
+    const flicker=()=>{
+      // stutter a few times, then everything goes out at once
+      const steps=[[0,false],[110,true],[200,false],[260,true],[420,false],[470,true],[640,false],[700,true],[1000,false]];
+      for(const [t,on] of steps) this.time.delayedCall(t,()=>{ set(on); if(!on) sfx.off(); });
+      this.time.delayedCall(1000,()=>{ for(const {halo} of this.dots) halo.destroy(); sfx.click(); });
+      return 1000;
+    };
+    const back=()=>{ this.state='dark'; this.cut=false;
+      this.time.delayedCall(200,()=>say('…','별이 깜빡이더니 한꺼번에 꺼졌다. 봉우리 아래엔… 아무것도 없다.')); };
+    const v=cam.worldView;
+    if(v.contains(this.treeX,this.treeY)&&v.contains(this.treeX,this.treeY+90)){
+      this.time.delayedCall(flicker()+600,back); return;
+    }
+    cam.stopFollow();
+    cam.pan(this.treeX,this.treeY+60,450,'Sine.easeInOut',true,(c,p)=>{
+      if(p<1) return;
+      const t=flicker();
+      this.time.delayedCall(t+800,()=>cam.pan(this.p.x,this.p.y-30,450,'Sine.easeInOut',true,(c2,p2)=>{
+        if(p2<1) return; cam.startFollow(this.p,true,.15,.15); cam.setFollowOffset(0,30); back();
+      }));
+    });
+  }
+  regret(){
+    if(this.state==='dark' && !this.near(4.5)) this.state='left';
+    if(this.state==='left' && this.near(1.4)){
+      this.state='found';
+      this.tweens.add({targets:this.bell,alpha:1,y:{from:this.spot.y,to:this.spot.y-3},duration:900});
+      this.tweens.add({targets:this.sparkle,alpha:{from:0,to:.5},scale:{from:.6,to:1.3},duration:900,yoyo:true,repeat:-1});
+      sfx.bell(); $('act').classList.add('show');
+      say('…','지나온 자리에 다시 서자, 아까는 없던 작은 별이 반짝인다.');
+    }
+  }
+
+  update(t,dt){
+    if(this.state==='gift'&&!$('skip').hidden) $('skip').hidden=true;
+    if(msgOpen||this.intro||this.cut){ if(this.bub) this.bub.setVisible(false);this.p.anims.stop();this.p.setFrame(this.restFrame());return}
+    const k=this.keys, sp=120*dt/1000;
+    let vx=(k.RIGHT.isDown||k.D.isDown)-(k.LEFT.isDown||k.A.isDown), vy=(k.DOWN.isDown||k.S.isDown)-(k.UP.isDown||k.W.isDown);
+    if(vx||vy) this.path=[];
+    else if(this.path.length){
+      const n=this.path[0], dx=n.x-this.p.x, dy=n.y-this.p.y;
+      if(Math.abs(dx)<3&&Math.abs(dy)<3){this.path.shift()} else {vx=Math.sign(dx)*(Math.abs(dx)>2);vy=Math.sign(dy)*(Math.abs(dy)>2)}
+    }
+    if(vx&&vy){vx*=.7071;vy*=.7071}
+    if(vx||vy){
+      const nx=this.p.x+vx*sp, ny=this.p.y+vy*sp;
+      if(this.freeAt(nx,this.p.y)) this.p.x=nx;
+      if(this.freeAt(this.p.x,ny)) this.p.y=ny;
+      this.face=Math.abs(vx)>Math.abs(vy)?(vx>0?'right':'left'):(vy>0?'down':'up');
+      this.p.anims.play(`${this.who}-${this.face}`,true);
+      if((this.stepT+=dt)>260){this.stepT=0;sfx.step()}
+    }else{this.p.anims.stop();this.p.setFrame(this.restFrame())}
+    this.p.setDepth(this.p.y);
+    guestBubble(this,this.canAct());
+    this.lightsOut(); this.regret();
+  }
+  restFrame(){return {down:0,left:1,right:2,up:3}[this.face]*3+1}
+}
+
+
+/* ---------- the shop: the bag unfolds into 포이·쿠이's chest-of-drawers shop ---------- */
+// where the gift mimic and 방구 lead (to be filled in)
+const LINKS={minigame:'',boardgame:'',doll:'',drive:'',gacha:'',idus:'',naver:''}, PRICES={doll:'4,444원',gacha:'3,000원'};
+// store buttons appear only once their links are filled in config.json
+function storeBtns(){ const l=[['idus','아이디어스'],['naver','네이버 스토어']].filter(([k])=>LINKS[k]); return l.length?`<div class="row" style="margin-top:8px">${l.map(([k,n])=>`<button class="pn-btn ghost" data-act="link" data-k="${k}">${n} ↗</button>`).join('')}</div>`:'' }
+function goLink(k,who,wait){ if(LINKS[k]) window.open(LINKS[k],'_blank','noopener'); else say(who,wait) }
+const CUR="url(assets/cursor.png) 3 3, auto", CUR_H="url(assets/cursor_hover.png) 3 3, pointer";
+class Shop extends Phaser.Scene{
+  constructor(){super('shop')}
+  init(d){this.who=d.who||'star'; this.after=!!d.after}
+  create(){
+    const SW=272, SH=248, cx=SW/2, cam=this.cameras.main;
+    cam.setBackgroundColor('#141317'); cam.setRoundPixels(true);
+    // as big as the screen allows: whole-pixel zoom when there is room, otherwise fit
+    const fit=()=>{const r=Math.min(innerWidth/300,(innerHeight-(innerWidth<600?150:90))/288), z=Math.max(1,Math.min(5*DPR,Math.floor(r*DPR+ZR)));cam.setZoom(z);cam.centerOn(cx,SH/2+8)};
+    fit(); this.scale.on('resize',fit); this.events.once('shutdown',()=>this.scale.off('resize',fit));
+    this.input.setDefaultCursor(CUR); document.body.classList.add('in-shop');
+    // sky specks and the grey moon ground
+    for(let i=0;i<140;i++){const x=-500+Math.random()*1300,y=-400+Math.random()*560;this.add.rectangle(Math.round(x),Math.round(y),1,1,0x8c8890,.3+Math.random()*.5)}
+    this.add.rectangle(cx,SH+300,3000,628,0x2c2b31).setDepth(0);
+    this.add.rectangle(cx,SH-14,3000,2,0x3a3940).setDepth(0);
+    for(let i=0;i<220;i++) this.add.rectangle(Math.round(cx-700+Math.random()*1400),Math.round(SH-12+Math.random()*120),1,1,Math.random()<.5?0x57565d:0x1f1e23).setDepth(0);
+    // craters seen from the side: squashed into flat ovals
+    for(const [k,x,y,sy] of [['craterM',-70,SH+16,.42],['craterL',350,SH+22,.4],['craterM',cx+150,SH+44,.42],['craterL',-160,SH+60,.4]])
+      this.add.image(x,y,k).setOrigin(.5,1).setScale(1,sy).setDepth(1);
+    for(const [k,x,y] of [['stone2',-24,SH+2],['stone5',300,SH+4],['stone4',cx-120,SH+30]]) this.add.image(x,y,k).setOrigin(.5,1).setDepth(1);
+    this.add.ellipse(cx,SH-6,290,18,0x0c0b0e,.5).setDepth(2);
+    // 1 — the open bag sits there, shakes, and the shop unfolds out of it
+    const bag=this.add.image(cx,SH-8,'bag_open').setOrigin(.5,1).setDepth(10).setScale(2);
+    const shop=this.add.image(cx,SH,'shop').setOrigin(.5,1).setDepth(5).setVisible(false);
+    const counter=this.add.image(cx,SH,'shop_counter').setOrigin(.5,1).setDepth(8).setVisible(false);
+    const mg=this.make.graphics({},false), mask=mg.createGeometryMask(); shop.setMask(mask); counter.setMask(mask);
+    for(const k of ['poi','kui']) this.anims.exists(`${k}-idle`)||this.anims.create({key:`${k}-idle`,frames:this.anims.generateFrameNumbers(k,{frames:[1,0,1,2]}),frameRate:2,repeat:-1});
+    // 쿠이 stays inside behind the counter; 포이 comes out and stands in front, on the left
+    const kui=this.add.sprite(136,175+44,'kui',1).setOrigin(.5,1).setDepth(6).setAlpha(0); kui.home=175; kui.key='kui';
+    const poi=this.add.sprite(-80,SH+10,'poi',7).setOrigin(.5,1).setDepth(12).setAlpha(0); poi.key='poi';
+    this.anims.exists('poi-walkR')||this.anims.create({key:'poi-walkR',frames:this.anims.generateFrameNumbers('poi',{frames:[6,7,8,7]}),frameRate:7,repeat:-1});
+    this.owners=[poi,kui];
+    const g=this.who; this.anims.exists(`${g}-up`)||this.anims.create({key:`${g}-up`,frames:this.anims.generateFrameNumbers(g,{frames:[9,10,11,10]}),frameRate:7,repeat:-1});
+    this.guest=this.add.sprite(cx-44,SH+22,g,10).setOrigin(.5,1).setDepth(12);
+    for(const [k,row] of [['left',1],['right',2]]) this.anims.exists(`${g}-${k}`)||this.anims.create({key:`${g}-${k}`,frames:this.anims.generateFrameNumbers(g,{frames:[row*3,row*3+1,row*3+2,row*3+1]}),frameRate:7,repeat:-1});
+    // the guest can stroll left and right along the counter; on narrow screens the view follows, so nothing stays cut off
+    this.ready=!!this.after; this.walkX=null; this.camX=cx; this.keys=this.input.keyboard.addKeys('LEFT,RIGHT,A,D');
+    if(SANTA.got){ const h=this.add.image(0,0,'santa_hat').setOrigin(.5,1).setDepth(13), f=()=>h.setPosition(Math.round(this.guest.x+2),Math.round(this.guest.y-38)); this.events.on('update',f); this.events.once('shutdown',()=>this.events.off('update',f)) }
+    $('area').innerHTML='<b>세기말상점</b><small>포이·쿠이의 이동식 서랍장 상점 · 치올코프스키 출장 중</small>';
+    $('area').style.opacity=1; $('help').textContent='책장 · 진열장 · 가마솥을 눌러 보세요 · 방향키나 바닥을 눌러 좌우로 걷기';
+    cam.fadeIn(500,20,19,23); setMapSlot();
+    if(this.after){
+      bag.destroy(); shop.clearMask(); counter.clearMask(); mg.destroy(); shop.setVisible(true); counter.setVisible(true); this.dressUp();
+      kui.setAlpha(1).setY(kui.home).play('kui-idle'); poi.setAlpha(1).setX(-4).setFrame(1).play('poi-idle');
+      this.guest.setPosition(cx+6,SH+14).setFrame(10);
+      this.time.delayedCall(600,()=>say('포이',`어서 와, ${NAMES[this.who]} 손님! 또 왔네.`));
+    }else
+    this.tweens.add({targets:bag,angle:{from:-3,to:3},duration:80,yoyo:true,repeat:7,delay:500,onComplete:()=>{
+      bag.setAngle(0); sfx.open(); cam.flash(400,255,240,246);
+      this.tweens.add({targets:bag,alpha:0,duration:300});
+      shop.setVisible(true); counter.setVisible(true);
+      const o={t:0}, bw=104, bh=74;
+      this.tweens.add({targets:o,t:1,duration:800,ease:'Cubic.easeOut',
+        onUpdate:()=>{const w=Math.round(bw+(SW+8-bw)*o.t), h=Math.round(bh+(SH+4-bh)*o.t); mg.clear().fillStyle(0xffffff).fillRect(Math.round(cx-w/2),SH-h,w,h)},
+        onComplete:()=>{ shop.clearMask(); counter.clearMask(); mg.destroy(); this.dressUp();
+        this.time.delayedCall(250,()=>{ sfx.pop(); kui.setAlpha(1);
+          this.tweens.add({targets:kui,y:kui.home,duration:420,ease:'Back.easeOut',onComplete:()=>{kui.play('kui-idle');this.heart(kui,0x7aa6ff)}}); });
+        this.time.delayedCall(500,()=>{ poi.setAlpha(1).play('poi-walkR');
+          this.tweens.add({targets:poi,x:-4,duration:900,onComplete:()=>{poi.stop().setFrame(1);this.time.delayedCall(300,()=>{poi.play('poi-idle');this.heart(poi,PINK)})}}); });
+        this.time.delayedCall(900,()=>{ this.guest.play(`${this.who}-up`);
+          this.tweens.add({targets:this.guest,x:cx+6,y:SH+14,duration:900,onComplete:()=>{this.guest.stop().setFrame(10); this.ready=true}}); });
+        this.time.delayedCall(1900,()=>this.welcome());
+      }});
+    }});
+    // places to touch: left books, centre display, right cauldron, the counter
+    const hot=[
+      ['일러스트책',8,55,60,44,()=>openPanel('book')],
+      ['진열장',80,45,113,80,()=>openPanel('shelf')],
+      ['마녀의 가마솥',204,55,62,115,()=>openPanel('pot')],
+      ['카운터 서랍',66,195,142,38,()=>openPanel('drawer')],
+      ['月',26,192,28,40,()=>say('세기말상점','달의 뒷면을 떠도는 포이와 쿠이의 이동식 서랍장 상점. 작은 가방 하나에 접혀 다니다가, 손님이 열쇠를 돌리면 펼쳐진다. 지구에서 흘러온 원한과 미련을 받아 저주로 바꿔 준다.')],
+      ['本',218,192,28,40,()=>say('세기말상점','달의 뒷면을 떠도는 포이와 쿠이의 이동식 서랍장 상점. 작은 가방 하나에 접혀 다니다가, 손님이 열쇠를 돌리면 펼쳐진다. 지구에서 흘러온 원한과 미련을 받아 저주로 바꿔 준다.')],
+    ];
+    this.hl=this.add.graphics().setDepth(20);
+    for(const [name,x,y,w,h,fn] of hot){
+      const z=this.add.zone(x,y,w,h).setOrigin(0).setInteractive({cursor:CUR_H});
+      z.on('pointerover',()=>{if(!panelOpen)this.hl.clear().lineStyle(1,PINK,1).strokeRect(x+.5,y+.5,w-1,h-1)});
+      z.on('pointerout',()=>this.hl.clear());
+      z.on('pointerdown',()=>{ if(panelOpen) return; if(msgOpen){nextMsg();return} sfx.click(); this.hl.clear(); fn() });
+    }
+    const lines={poi:['어서 와! 오늘은 어떤 마음을 저주로 바꿔 줄까?','오른쪽 가마솥 봤어? 재료를 넣으면 뭐가 나올지 몰라!'],kui:['…천천히 골라. 서두르면 저주가 비뚤어져.','그 열쇠… 만두라고가 줬구나.']};
+    this.owners.forEach(o=>{o.setInteractive({cursor:CUR_H,pixelPerfect:true}).on('pointerdown',()=>{
+      if(panelOpen) return; if(msgOpen){nextMsg();return} const l=lines[o.key]; say(NAMES[o.key],l[(o.n=(o.n||0)+1)%l.length]); this.heart(o,o.key==='kui'?0x7aa6ff:PINK)})});
+    this.input.on('pointerdown',(ptr,over)=>{ if(!over.length&&msgOpen&&!panelOpen) nextMsg(); else if(!over.length&&!panelOpen&&this.ready) this.walkX=Phaser.Math.Clamp(ptr.worldX,-20,284); });
+    this.input.keyboard.on('keydown',e=>{ if(e.code==='Escape'&&panelOpen){ if(SAFE_CLOSE.includes($('panel').dataset.kind)) closePanel() } else if(['Space','Enter','KeyZ'].includes(e.code)&&msgOpen&&!panelOpen) nextMsg(); });
+  }
+  update(t,dt){
+    const g=this.guest, cam=this.cameras.main; if(!g) return;
+    let vx=0;
+    if(this.ready&&!msgOpen&&!panelOpen){
+      const k=this.keys; vx=(k.RIGHT.isDown||k.D.isDown)-(k.LEFT.isDown||k.A.isDown);
+      if(vx) this.walkX=null; else if(this.walkX!==null){ const d=this.walkX-g.x; if(Math.abs(d)<2) this.walkX=null; else vx=Math.sign(d) }
+    } else this.walkX=null;
+    if(vx){ g.x=Phaser.Math.Clamp(g.x+vx*90*dt/1000,-20,284); g.play(`${this.who}-${vx>0?'right':'left'}`,true) }
+    else if(g.anims.isPlaying&&this.ready&&(g.anims.currentAnim.key.endsWith('left')||g.anims.currentAnim.key.endsWith('right'))){ g.stop(); g.setFrame(10) }
+    // the view: centred on the shop when it all fits, otherwise following the guest between the shop's two ends
+    const vw=cam.width/cam.zoom, L=-52, R=300, want=vw>=R-L?136:Phaser.Math.Clamp(g.x,L+vw/2,R-vw/2);
+    this.camX+= (want-this.camX)*.12; cam.centerOn(Math.round(this.camX),248/2+8);
+  }
+  dressUp(){
+    const SH=248;
+    // 토끼쵸 on the front counter, ears lit
+    for(const [k,x,flip] of [['tokki_front_s',64,false],['tokki_side_s',84,true],['tokki_back_s',176,false],['tokki_front_s',194,false]]){
+      const im=this.add.image(x,178,k+'L').setOrigin(.5,1).setDepth(9).setFlipX(flip).setAlpha(0);
+      this.tweens.add({targets:im,alpha:1,y:{from:173,to:178},duration:300,delay:Math.random()*300,ease:'Back.easeOut'});
+      for(const [dx,dy] of WICKS[k]){ const f=this.add.sprite(x+(flip?-dx:dx),178+dy+2,'flame',0).setOrigin(.5,1).setDepth(9.5).play('flame'); f.anims.setProgress(Math.random());
+        this.tweens.add({targets:this.add.circle(f.x,f.y-5,6,0xffb05a,.22).setBlendMode('ADD').setDepth(9.6),alpha:{from:.15,to:.35},duration:200+Math.random()*120,yoyo:true,repeat:-1}); }
+    }
+    // the Christmas-present mimic on the right of the front counter — its ribbon is a tongue
+    const mm=this.add.image(222,179,'mimic').setOrigin(.5,1).setDepth(9).setInteractive({cursor:CUR_H,pixelPerfect:true});
+    this.tweens.add({targets:mm,y:176,duration:180,yoyo:true,repeat:-1,repeatDelay:1800,ease:'Quad.easeOut'});
+    mm.on('pointerdown',()=>{ if(panelOpen) return; if(msgOpen){nextMsg();return} sfx.click();
+      goLink('minigame','선물 미믹','리본인 줄 알았던 혓바닥이 날름. 『산타이스케이프』 미니 쯔꾸르 게임으로 가는 길이에요. (링크 준비 중)') });
+    // 방구, tied to a stake at the bottom right
+    const bg=this.add.image(246,SH+16,'banggu').setOrigin(.5,1).setDepth(12).setInteractive({cursor:CUR_H,pixelPerfect:true});
+    this.tweens.add({targets:bg,angle:{from:-2,to:2},duration:420,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    this.add.ellipse(246,SH+15,48,6,0x0c0b0e,.45).setDepth(11);
+    bg.on('pointerdown',()=>{ if(panelOpen) return; if(msgOpen){nextMsg();return} sfx.pop();
+      this.tweens.add({targets:bg,y:SH+10,duration:120,yoyo:true});
+      goLink('boardgame','방구','왈! 말뚝에 묶인 방구가 보드게임판 쪽으로 꼬리를 흔든다. (보드게임 링크 준비 중)') });
+    // second shelf, left cabinet: a butterfly net and a curse doll
+    const net=this.add.image(26,129,'net').setOrigin(.5,1).setDepth(9).setInteractive({cursor:CUR_H,pixelPerfect:true});
+    const doll=this.add.image(50,129,'doll').setOrigin(.5,1).setDepth(9).setInteractive({cursor:CUR_H,pixelPerfect:true});
+    this.tweens.add({targets:doll,angle:{from:-3,to:3},duration:900,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    net.on('pointerdown',()=>{ if(panelOpen) return; if(msgOpen){nextMsg();return} sfx.click(); openPanel('catch') });
+    doll.on('pointerdown',()=>{ if(panelOpen) return; if(msgOpen){nextMsg();return} sfx.click(); openPanel('doll') });
+    // little ghost-snails drifting across the sky
+    for(let i=0;i<6;i++) this.snail(i);
+  }
+  snail(i){
+    const dir=i%2?1:-1, y=-40+((i*37)%70), x0=dir>0?-200:480;
+    const sn=this.add.image(x0,y,'snail_side'+(1+i%3)).setDepth(1).setFlipX(dir>0);
+    const go=()=>{ const dur=16000+Math.random()*9000;
+      sn.x=dir>0?-200:480; sn.y=-50+Math.random()*80;
+      this.tweens.add({targets:sn,x:dir>0?480:-200,duration:dur,delay:i*2500,ease:'Linear',onComplete:go}); };
+    this.tweens.add({targets:sn,y:'+=6',duration:1400+i*200,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+    go();
+  }
+  heart(o,col){
+    const t=this.add.text(o.x+8,o.y-40,'♥',{fontFamily:'Galmuri11',fontSize:'10px',color:'#'+col.toString(16).padStart(6,'0')}).setDepth(30).setOrigin(.5);
+    this.tweens.add({targets:t,y:t.y-12,alpha:{from:1,to:0},duration:900,ease:'Quad.easeOut',onComplete:()=>t.destroy()});
+  }
+  welcome(){
+    say('포이',`어서 오세요, ${NAMES[this.who]} 손님! 달의 뒷면 세기말상점이에요.`);
+    say('쿠이','…미련을 들고 왔구나. 천천히 둘러봐.');
+    say('시제품','왼쪽 책장은 일러스트책, 가운데는 진열장, 오른쪽은 마녀의 가마솥이에요. 눌러서 열어 보세요.');
+  }
+}
+
+/* ---------- shop windows: 일러스트책 · 진열장(달의 기록) · 마녀의 가마솥 ---------- */
+let panelOpen=false, HAS_MAP=false;
+const DPR=Math.max(1,Math.min(3,window.devicePixelRatio||1)), ZR=DPR>1?.5:0;   // on dense screens round the zoom rather than floor it, so scenes don't shrink
+// places on the map; locked ones are for the regions still to come
+const PLACES=[
+  {id:'shop',name:'세기말상점',sub:'치올코프스키 충돌구에 펼쳐 둔 서랍장 상점',x:101,y:55,short:'치올코프스키'},
+  {id:'moon',name:'치올코프스키 충돌구',sub:'만두라고와 토끼쵸가 있는 곳',x:101,y:55},
+  {id:'daedalus',name:'다이달로스 충돌구',sub:'달의 제단과 거대한 가마솥 고양이',x:155,y:99,short:'다이달로스'},
+  {id:'vdg',name:'반데그라프 충돌구',sub:'달의 약초 온실 · 만두라고 화단',x:177,y:64,short:'반데그라프'},
+  {id:'apollo',name:'아폴로 충돌구',sub:'준비 중',x:90,y:91,locked:true},
+  {id:'moscow',name:'모스크바 바다',sub:'준비 중',x:153,y:46,locked:true},
+];
+function setMapSlot(){ HAS_MAP=true; refreshBag() }
+function refreshBag(){ const e=MATS['불씨']>0, sd=typeof VDG!=='undefined'?VDG.seeds:0; $('slot2').hidden=!e; $('slot3').hidden=!SANTA.got; $('slot4').hidden=!sd; $('seedn').textContent=sd>1?sd:''; if(!HAS_MAP) return;
+  $('slot').innerHTML='<img src="assets/map_icon.png" alt="">';
+  $('bagtxt').textContent=['달 지도',e&&'토끼쵸의 불씨',SANTA.got&&'산타 모자',sd&&`만두라고 씨앗 ×${sd}`].filter(Boolean).join(' · '); $('bag').classList.add('got','has-map') }
+function hereNow(){ const sc=game.scene.getScenes(true).find(x=>x.scene.key!=='boot'); return sc?sc.scene.key:'' }
+function travel(to){
+  closePanel(); const sc=game.scene.getScenes(true).find(x=>x.scene.key!=='boot'); if(!sc) return;
+  sfx.open(); $('act').classList.remove('show');
+  const cam=sc.cameras.main; cam.stopFollow&&cam.stopFollow(); cam.fadeOut(450,20,19,23);
+  cam.once('camerafadeoutcomplete',()=>sc.scene.start(to,{who:chosen,after:true}));
+}
+$('bag').addEventListener('click',()=>{ if(HAS_MAP&&!panelOpen&&!msgOpen){ sfx.click(); openPanel('map') } });
+const MATS={원한:0,미련:0,분노:0,우울:0,불씨:0}, EMBER={got:false}, SANTA={got:false};
+// sample copy — to be replaced with the real 월본 records and products
+const RECORDS=[
+  {id:'crow',name:'밤까마귀',text:'잊고 싶은 원한을 맡겨두세요.\n까마귀는 잊지 않습니다.'},
+  {id:'books',name:'고서',text:'읽다 만 미련을 끼워 두세요.\n책장은 언젠가 다시 펼쳐집니다.'},
+  {id:'potion',name:'물약',text:'삼키지 못한 분노를 병에 담아요.\n마개는 꼭 닫아 두세요.'},
+  {id:'mandrake',name:'만드라고',text:'우울을 땅에 묻어 두면\n만드라고가 대신 울어 줍니다.'},
+  {id:'cauldron',name:'가마솥',text:'모든 마음은 끓이면 저주가 됩니다.\n오늘은 무엇을 넣을까요?'},
+  {id:'hat',name:'마녀 모자',text:'쓰면 조금 더 대담해지는 모자.\n저주를 거는 날에만 꺼내 쓰세요.'},
+];
+const PRIZES=[['crow','밤까마귀 키링'],['books','고서 엽서 세트'],['potion','물약병 스티커'],['mandrake','만드라고 배지'],['cauldron','가마솥 미니 노트'],['hat','마녀 모자 핀']];
+const BOOK_PAGES=['표지','속지 1','속지 2','속지 3'];
+
+function panelFrame(title,{back=false,lock=false}={}){
+  return `<div class="pn-orn"><img src="assets/ornament.png" alt=""></div>
+    <div class="pn-head">${back?'<button class="pn-ic" data-act="back" aria-label="뒤로">‹</button>':'<span class="pn-deco">∽</span>'}
+      <h2>${title}</h2>${lock?'<span class="pn-deco">∽</span>':'<button class="pn-ic" data-act="close" aria-label="닫기">✕</button>'}</div>`;
+}
+function icon(id,scale){return `<img class="px" src="assets/item_${id}.png" alt="" style="height:${34*scale}px">`}
+function openPanel(kind,arg){
+  panelOpen=true; document.body.classList.add('panel-open'); const p=$('panel'), body=$('pnbody'); p.className='on pn-'+kind; let html='';
+  if(kind==='shelf'){
+    html=panelFrame('진열장')+`<div class="pn-grid">${RECORDS.map((r,i)=>`<button class="cell" data-rec="${i}">${icon(r.id,2)}<span>${r.name}</span></button>`).join('')}</div>
+      <p class="pn-note">포이쿠이가 만든 달의 기록. 하나를 눌러 가까이 보세요.</p>`;
+  }else if(kind==='record'){
+    const r=RECORDS[arg];
+    html=panelFrame('달의 기록',{back:true})+`<div class="pn-rec"><div class="big">${icon(r.id,3)}<i class="tw a">✦</i><i class="tw b">✦</i><i class="tw c">✦</i></div>
+      <div class="tag">${r.name}</div><p>${r.text.replace(/\n/g,'<br>')}</p>
+      <button class="pn-btn" data-act="product">제품 페이지로 이동 ↗</button></div>`;
+  }else if(kind==='book'){
+    const pg=arg||0;
+    html=panelFrame('일러스트책')+`<div class="pn-book"><div class="spread"><div class="page">
+        ${pg===0?'<div class="cover"><b>산타이스케이프</b><small>월본</small></div>':`<div class="ph">${BOOK_PAGES[pg]}<small>그림이 들어갈 자리</small></div>`}
+      </div></div>
+      <div class="nav"><button class="pn-ic" data-act="prev" ${pg===0?'disabled':''} aria-label="이전 쪽">‹</button><span>${BOOK_PAGES[pg]} · ${pg+1}/${BOOK_PAGES.length}</span><button class="pn-ic" data-act="next" ${pg===BOOK_PAGES.length-1?'disabled':''} aria-label="다음 쪽">›</button></div>
+      <p class="pn-note">표지와 속지 이미지를 받으면 이 자리에 들어가요.</p></div>`;
+    p.dataset.page=pg;
+  }else if(kind==='pot'||kind==='stir'){
+    const stir=kind==='stir';
+    html=panelFrame('마녀의 가마솥',{back:false,lock:stir})+`<div class="pn-pot"><canvas id="potc" width="240" height="135" aria-label="마녀의 가마솥"></canvas>
+      ${stir?`<div class="bar"><i id="sbar" style="width:0"></i></div><p>가마솥 위를 빙글빙글 문질러 휘저어요.</p><button class="pn-btn ghost" data-act="stirtap">휘젓기</button>`:
+      `<p class="pn-note">값을 치르고 가마솥을 휘저으면 무엇이 나올지 몰라요. 나온 제품은 보내 드려요.</p>
+      <div class="price">1회 · <b>${PRICES.gacha}</b></div>
+      <button class="pn-btn" data-act="brew">결제하고 휘젓기</button>`}</div>`;
+  }else if(kind==='pay'){
+    html=panelFrame('결제 확인',{back:true})+`<div class="pn-pay"><p>마녀의 가마솥을 <b>${PRICES.gacha}</b>에 한 번 휘젓습니다.</p>
+      <p class="pn-note">${LINKS.gacha?'게임 속 결제는 연출이에요. 실제 상품은 판매 페이지에서 구매할 수 있어요.':'시제품이라 실제 결제는 일어나지 않아요.'}</p>
+      <div class="row"><button class="pn-btn ghost" data-act="back">취소</button><button class="pn-btn" data-act="paid">결제하기</button></div>${LINKS.gacha?'<button class="pn-btn ghost" data-act="link" data-k="gacha" style="margin-top:8px">판매 페이지 열기 ↗</button>':''}</div>`;
+  }else if(kind==='prize'){
+    const [id,name]=arg;
+    html=panelFrame('가마솥에서 나온 것')+`<div class="pn-rec"><div class="big">${icon(id,3)}<i class="tw a">✦</i><i class="tw b">✦</i><i class="tw c">✦</i></div>
+      <div class="tag">${name}</div><p>달의 뒷면에서 포장해서 보내 드려요.</p>
+      <button class="pn-btn" data-act="ship">배송 받기</button></div>`;
+  }else if(kind==='catch'){
+    html=panelFrame('아이오네 잡기')+`<div class="pn-catch"><canvas id="sky" width="300" height="200" aria-label="밤하늘 미니게임"></canvas>
+      <div class="bar"><i id="tbar"></i></div><p class="pn-note" id="ctip">밤하늘을 날아다니는 아이오네들 중 하나를 잠자리채로 잡아 보세요.</p></div>`;
+  }else if(kind==='fortune'){
+    const f=FORTUNES[Math.floor(Math.random()*FORTUNES.length)];
+    html=panelFrame('오늘의 운세')+`<div class="pn-rec"><div class="big"><img class="px" src="assets/cursor_hover.png" alt="" style="height:96px"><i class="tw a">✦</i><i class="tw b">✦</i><i class="tw c">✦</i></div>
+      <div class="tag">잡았다!</div><p>${f[0]}</p><p class="pn-note">행운의 물건 · ${f[1]}</p>
+      <div class="row"><button class="pn-btn ghost" data-act="again">다시 잡기</button><button class="pn-btn" data-act="close">닫기</button></div></div>`;
+  }else if(kind==='miss'){
+    html=panelFrame('아이오네 잡기')+`<div class="pn-pay"><p>아이오네들이 별 사이로 쏙 숨어 버렸어요.</p>
+      <div class="row"><button class="pn-btn ghost" data-act="close">닫기</button><button class="pn-btn" data-act="again">다시 잡기</button></div></div>`;
+  }else if(kind==='map'){
+    const here=hereNow();
+    html=panelFrame('달 지도')+`<div class="pn-map"><canvas id="mapc" width="240" height="150" aria-label="달의 뒷면 지도"></canvas>
+      <div class="places">${PLACES.map(pl=>`<button class="place" data-go="${pl.id}" ${pl.locked||pl.id===here?'disabled':''}><b>${pl.name}</b><small>${pl.id===here?'지금 여기':pl.sub}</small></button>`).join('')}</div></div>`;
+  }else if(kind==='altar'){
+    const have=Object.entries(MATS).filter(([k,v])=>v>0);
+    html=panelFrame('달의 제단')+`<div class="pn-pot"><img class="px" src="assets/altar.png" alt="" style="height:92px;margin:0 auto 10px">
+      <p class="pn-note">달의 뒷면을 돌아다니며 모은 감정을 골라 제단에 바쳐요. 바친 재료는 가마솥 고양이가 삼켜요.</p>
+      ${have.length?`<div class="mats">${have.map(([k,v])=>`<button class="mat ${ALTAR_SEL.includes(k)?'sel':''}" data-pick="${k}" aria-pressed="${ALTAR_SEL.includes(k)}"><b>${k}</b><span>×${v}</span></button>`).join('')}</div>
+      <button class="pn-btn" data-act="offer" ${ALTAR_SEL.length?'':'disabled'}>${ALTAR_SEL.length?`${ALTAR_SEL.join(', ')} 바치기`:'바칠 재료를 골라 주세요'}</button>`
+      :`<p>바칠 재료가 없어요.<br>달의 뒷면 곳곳에서 감정을 모아 오세요.</p>`}</div>`;
+  }else if(kind==='charm'){
+    const c=CHARMS[arg];
+    html=panelFrame('가마솥에서 나온 부적',{lock:true})+`<div class="pn-rec"><div class="big charm-wrap"><img class="px" id="charmimg" src="assets/charm${c.img}.png" alt="" style="height:120px"><i class="tw a">✦</i><i class="tw b">✦</i></div>
+      <div class="tag">${c.name}</div><p>${c.text}</p>
+      <label class="nm">저주할 상대의 이름<input id="curse-name" maxlength="20" autocomplete="off" placeholder="이름을 적어 주세요"></label>
+      <button class="pn-btn" data-act="burn">부적 태우기</button><p class="pn-note">적은 이름은 어디에도 저장되지 않아요.</p></div>`;
+    p.dataset.charm=arg;
+  }else if(kind==='cursed'){
+    const c=CHARMS[arg.c];
+    html=panelFrame('저주 완료')+`<div class="pn-pay"><p><b>${esc(arg.n)}</b>에게<br>「${c.name}」의 저주가 이루어지기를…</p>
+      <p class="pn-note">재가 된 부적이 가마솥으로 빨려 들어가고, 가마솥 고양이가 다시 눈을 감았어요.</p>
+      <div class="row"><button class="pn-btn" data-act="close">닫기</button></div></div>`;
+  }else if(kind==='enter'){
+    html=panelFrame('세기말상점')+`<div class="pn-pay"><img class="px" src="assets/bag_open.png" alt="" style="height:96px;margin:0 auto 12px">
+      <p>가방이 살짝 열려 있어요.<br><b>세기말상점</b>에 입장하시겠습니까?</p>
+      <div class="row"><button class="pn-btn ghost" data-act="close">아니요</button><button class="pn-btn" data-act="enter">입장하기</button></div></div>`;
+  }else if(kind==='drawer'){
+    html=panelFrame('포이쿠이의 서랍')+`<div class="pn-pay"><p>포이와 쿠이가 모아 둔 작은 선물들.<br>노션 스티커와 배경화면을 받아 갈 수 있어요.</p>
+      <button class="pn-btn" data-act="drive">서랍 열기 ↗</button>${storeBtns()}</div>`;
+  }else if(kind==='doll'){
+    html=panelFrame('저주인형 키우기')+`<div class="pn-rec"><div class="big">${'<img class="px" src="assets/doll.png" alt="" style="height:90px">'}</div>
+      <div class="tag">저주 인형</div><p>당신의 원한을 먹고 자라는 저주인형.<br>지구에서 키울 수 있는 파일로 보내 드려요.</p>
+      <div class="price"><b>${PRICES.doll}</b></div><button class="pn-btn" data-act="doll">구매 페이지로 이동 ↗</button></div>`;
+  }else if(kind==='ship'){
+    html=panelFrame('배송',{back:false})+`<div class="pn-pay"><p>실제 서비스에서는 여기서 받을 곳을 입력하고 배송을 신청해요.</p><p class="pn-note">시제품이라 입력 칸은 아직 없어요.</p>
+      <div class="row"><button class="pn-btn" data-act="close">상점으로 돌아가기</button></div></div>`;
+  }
+  body.innerHTML=html; body.classList.remove('burning'); p.dataset.kind=kind;
+  if(game.input.keyboard) game.input.keyboard.enabled=kind!=='charm';   // let the name box receive every key
+  if(kind==='charm'){ const ip=$('curse-name'); ip.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); body.querySelector('[data-act=burn]').click() } }); setTimeout(()=>ip.focus(),50) } if(kind==='catch') startCatch(); if(kind==='map') drawMap(); if(kind==='pot'||kind==='stir') startPot(kind==='stir'); if(arg!==undefined) p.dataset.arg=JSON.stringify(arg);
+  const f=body.querySelector('button:not([disabled])'); f&&f.focus({preventScroll:true});
+}
+// sample fortunes — to be replaced with the real copy
+const FORTUNES=[
+  ['오래 미뤄 둔 미련 하나가 오늘은 가볍게 풀려요.','작은 열쇠'],
+  ['원한은 까마귀에게 맡기고, 오늘은 일찍 자도 괜찮아요.','검은 깃털'],
+  ['우연히 마주친 사람이 좋은 소식을 들고 와요.','분홍 리본'],
+  ['화가 날 땐 물약병 마개를 꼭 닫아 두세요. 내일이면 맛이 달라져요.','빈 유리병'],
+  ['달의 뒷면처럼 보이지 않는 곳에서 일이 잘 풀리고 있어요.','초승달 장식'],
+  ['오늘 입은 옷이 생각보다 잘 어울려요. 거울을 한 번 더 보세요.','레이스 손수건'],
+  ['작은 별 하나 정도의 행운. 충분히 반짝여요.','별 모양 사탕'],
+  ['오늘은 쿠이처럼 천천히. 서두르면 저주가 비뚤어져요.','마녀 모자'],
+];
+let catchRaf=0;
+function drawMap(){
+  const c=$('mapc').getContext('2d'); c.imageSmoothingEnabled=false; const here=hereNow();
+  c.fillStyle='#141317'; c.fillRect(0,0,240,150);
+  for(let i=0;i<50;i++){ c.fillStyle='rgba(239,238,241,.4)'; c.fillRect(Math.random()*240|0,Math.random()*150|0,1,1) }
+  const mi=new Image(); mi.src='assets/map_moon.png';
+  const pins=()=>{ for(const pl of PLACES){
+    if(pl.id==='moon') continue;
+    const on=pl.id===here||(pl.id==='shop'&&here==='moon');
+    c.fillStyle=pl.locked?'#2c2b31':'#ec3d84'; c.fillRect(pl.x-3,pl.y-3,6,6); c.strokeStyle='#0c0b0e'; c.lineWidth=1; c.strokeRect(pl.x-3.5,pl.y-3.5,7,7);
+    if(!pl.locked){ const lb=pl.short; c.font='9px Galmuri11'; c.lineWidth=3; c.strokeStyle='#141317'; c.strokeText(lb,pl.x+6,pl.y+3); c.fillStyle='#efeef1'; c.fillText(lb,pl.x+6,pl.y+3) }
+  } };
+  const go=()=>{ c.drawImage(mi,64,12); pins() }; if(mi.complete) go(); else mi.onload=go;
+}
+function stopCatch(){ cancelAnimationFrame(catchRaf); catchRaf=0 }
+// the cauldron: a pixel scene with a swirling brew; stirring is done by circling over the pot
+const POT=[]; let potDrop=0, stirP=0, stirV=0;
+function startPot(stirring){
+  stopCatch(); const cv=$('potc'), c=cv.getContext('2d'); c.imageSmoothingEnabled=false;
+  const img=n=>{const i=new Image(); i.src='assets/'+n+'.png'; return i};
+  const bg=img(stirring?'pot_scene_awake':'pot_scene'), tk=img('tokki_frontL'), fl=img('flame');
+  const PX=119, PY=48, RX=25, RY=7; let ang=0, last=null; stirP=0; stirV=stirring?0:.02;
+  if(stirring){
+    cv.style.cursor='url(assets/cursor_hover.png) 3 3, grab';
+    cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId); last=null};
+    cv.onpointermove=e=>{ if(!(e.buttons||e.pointerType==='touch')) return;
+      const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*240/r.width-PX, y=((e.clientY-r.top)*135/r.height-PY)*3, a=Math.atan2(y,x);
+      if(last!==null){ let d=a-last; if(d>Math.PI) d-=2*Math.PI; if(d<-Math.PI) d+=2*Math.PI; stirP=Math.min(1,stirP+Math.abs(d)/(Math.PI*2)/3); stirV=Math.min(.35,stirV+Math.abs(d)*.05) }
+      last=a };
+  }
+  let doneAt=0;
+  const loop=now=>{
+    stirV=Math.max(stirring?0:.02,stirV*.97); ang+=stirV+.01;
+    if(bg.complete) c.drawImage(bg,0,0);
+    // the swirl on the brew
+    for(let i=0;i<26;i++){ const t=i/26, a=ang*3+t*Math.PI*4, rr=t;
+      c.fillStyle=i%3?'#ec3d84':'#ff8fbb'; c.fillRect(Math.round(PX+Math.cos(a)*RX*rr),Math.round(PY+Math.sin(a)*RY*rr),2,1) }
+    for(let i=0;i<3;i++){ const ph=(now/700+i*.33)%1; c.fillStyle=`rgba(255,143,187,${1-ph})`; c.fillRect(PX-16+i*15,Math.round(PY-2-ph*12),2,2) }
+    // a material just dropped in
+    if(now-potDrop<600){ const ph=(now-potDrop)/600; c.fillStyle='#efeef1'; c.fillRect(PX-1,Math.round(PY-34+ph*34),3,3) }
+    // the four lit 토끼쵸 around the circle
+    for(const [x,y] of [[34,66],[206,66],[40,131],[200,131]]){
+      if(tk.complete) c.drawImage(tk,x-19,y-31);
+      if(fl.complete) for(const dx of [-6,6]){ const f=(Math.floor(now/110)+(x+dx))%3; c.drawImage(fl,f*7,0,7,12,x+dx-3,y-31-10,7,12) }
+    }
+    if(stirring){ const bar=$('sbar'); if(bar) bar.style.width=Math.round(stirP*100)+'%';
+      if(stirP>=1&&!doneAt){ doneAt=now; sfx.bloom(); setTimeout(()=>{ if(panelOpen){ sfx.open(); openPanel('prize',PRIZES[Math.floor(Math.random()*PRIZES.length)]) } },900) }
+      if(doneAt){ c.fillStyle=`rgba(255,240,246,${Math.min(.8,(now-doneAt)/900)})`; c.fillRect(0,0,240,135) } }
+    catchRaf=requestAnimationFrame(loop);
+  };
+  catchRaf=requestAnimationFrame(loop);
+}
+function startCatch(){
+  const cv=$('sky'), c=cv.getContext('2d'); c.imageSmoothingEnabled=false;
+  const im=n=>{const i=new Image(); i.src='assets/'+n+'.png'; return i};
+  const faces=[im('cursor'),im('cursor_hover')], net=im('net2');
+  const stars=Array.from({length:60},()=>[Math.random()*300|0,Math.random()*200|0,Math.random()]);
+  // a whole flock of 아이오네: different sizes, faces, speeds and directions
+  const flock=Array.from({length:10},(_,i)=>{const sc=[.5,.5,.75,.75,1,1,1.25][i%7], a=Math.random()*Math.PI*2, sp=(1.9-sc)*1.2+Math.random()*.6;
+    return {x:30+Math.random()*240,y:30+Math.random()*140,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sc,face:i%3===0?1:0,flip:Math.random()<.5,ph:Math.random()*6,alpha:sc<.6?.75:1}}).sort((p,q)=>p.sc-q.sc);
+  const T0=performance.now(), LIMIT=15000; let swing=null, done=false, caught=null;
+  cv.style.cursor='url(assets/net2.png) 13 12, crosshair';
+  cv.onpointerdown=e=>{
+    if(done) return; const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)*300/r.width, y=(e.clientY-r.top)*200/r.height;
+    swing={x,y,t:performance.now()}; sfx.step();
+    for(let i=flock.length-1;i>=0;i--){ const o=flock[i];
+      if(Math.abs(x-o.x)<16*o.sc+9&&Math.abs(y-o.y)<18*o.sc+9){ done=true; caught=o; o.face=1; sfx.bell(); setTimeout(()=>panelOpen&&openPanel('fortune'),600); break } }
+  };
+  const loop=now=>{
+    const el=now-T0;
+    for(const o of flock){
+      if(o===caught){ o.y-=.3; continue }
+      if(!done&&Math.random()<.02){ const a=Math.random()*Math.PI*2, sp=(1.9-o.sc)*1.2+Math.random()*.6; o.vx=Math.cos(a)*sp; o.vy=Math.sin(a)*sp }
+      o.x+=o.vx; o.y+=o.vy+Math.sin(now/240+o.ph)*.5; if(o.vx) o.flip=o.vx>0;
+      if(o.x<-20) o.x=320; if(o.x>320) o.x=-20; if(o.y<12||o.y>188) o.vy*=-1; o.y=Math.max(12,Math.min(188,o.y));
+    }
+    if(!done&&el>LIMIT){ done=true; setTimeout(()=>panelOpen&&openPanel('miss'),200) }
+    c.globalAlpha=1; c.fillStyle='#141317'; c.fillRect(0,0,300,200);
+    for(const [x,y,p] of stars){ c.fillStyle=`rgba(239,238,241,${.25+.5*Math.abs(Math.sin(now/600+p*9))})`; c.fillRect(x,y,1,1) }
+    c.fillStyle='#c9c7cc'; c.beginPath(); c.arc(262,34,13,0,7); c.fill(); c.fillStyle='#141317'; c.beginPath(); c.arc(268,30,12,0,7); c.fill();
+    for(const o of flock){ const f=faces[o.face]; if(!f.complete) continue; const w=Math.round(31*o.sc), h=Math.round(36*o.sc);
+      c.save(); c.globalAlpha=o.alpha; c.translate(Math.round(o.x),Math.round(o.y)); if(o.flip) c.scale(-1,1); c.drawImage(f,-Math.round(w/2),-Math.round(h/2),w,h); c.restore();
+      if(o===caught){ c.strokeStyle='#ec3d84'; c.strokeRect(Math.round(o.x-w/2)-2.5,Math.round(o.y-h/2)-2.5,w+5,h+5) } }
+    c.globalAlpha=1;
+    if(swing&&now-swing.t<260&&net.complete){ c.save(); c.translate(swing.x,swing.y); c.rotate(-.6+(now-swing.t)/260*1.2); c.drawImage(net,-13,-12); c.restore() }
+    const bar=$('tbar'); if(bar) bar.style.width=Math.max(0,100-el/LIMIT*100)+'%';
+    catchRaf=requestAnimationFrame(loop);
+  };
+  catchRaf=requestAnimationFrame(loop);
+}
+const SAFE_CLOSE=['shelf','record','book','map','drawer','doll','enter','miss','fortune','altar','cursed'];
+function returnPot(){ if(!POT.length) return; for(const m of POT) MATS[m]=(MATS[m]||0)+1; POT.length=0; refreshBag() }
+function closePanel(){ if(game.input.keyboard) game.input.keyboard.enabled=true; returnPot(); stopCatch(); panelOpen=false; document.body.classList.remove('panel-open'); $('panel').className=''; $('pnbody').innerHTML=''; }
+$('panel').addEventListener('click',e=>{
+  if(e.target===$('panel')){ if(!SAFE_CLOSE.includes($('panel').dataset.kind)) return; closePanel(); return }
+  const b=e.target.closest('button'); if(!b||b.disabled) return; sfx.click();
+  const p=$('panel'), kind=p.dataset.kind;
+  if(b.dataset.rec!==undefined) return openPanel('record',+b.dataset.rec);
+  if(b.dataset.pick){ const k=b.dataset.pick; ALTAR_SEL=ALTAR_SEL.includes(k)?ALTAR_SEL.filter(x=>x!==k):[...ALTAR_SEL,k]; return openPanel('altar') }
+  if(b.dataset.act==='offer'){ const sel=[...ALTAR_SEL]; for(const k of sel) MATS[k]--; ALTAR_SEL=[]; refreshBag(); closePanel(); const sc=game.scene.getScene('daedalus'); sc&&sc.offer(sel); return }
+  if(b.dataset.act==='burn'){ const n=$('curse-name').value.trim(); if(!n){ $('curse-name').focus(); $('curse-name').placeholder='이름을 먼저 적어 주세요'; return }
+    b.disabled=true; $('curse-name').disabled=true; $('pnbody').classList.add('burning'); sfx.fire(); setTimeout(()=>sfx.fire(),300);
+    setTimeout(()=>{ if(!panelOpen) return; const c=+$('panel').dataset.charm; sfx.bell(); openPanel('cursed',{c,n}); const sc=game.scene.getScene('daedalus'); sc&&sc.sleep() },1700); return }
+  if(b.dataset.go) return (b.dataset.go==='shop'&&hereNow()==='moon')?openPanel('enter'):travel(b.dataset.go);
+  if(b.dataset.act==='enter') return travel('shop');
+  const act=b.dataset.act;
+  if(act==='close') return closePanel();
+  if(act==='back') return openPanel(kind==='record'?'shelf':'pot');
+  if(b.dataset.mat){ const m=b.dataset.mat; if(MATS[m]>0){ MATS[m]--; POT.push(m); refreshBag(); potDrop=performance.now(); sfx.pop(); openPanel('pot') } return }
+  if(act==='stirtap'){ stirP=Math.min(1,stirP+.12); stirV=.25; return }
+  if(act==='prev'||act==='next') return openPanel('book',(+p.dataset.page)+(act==='next'?1:-1));
+  if(act==='product'){ b.textContent='제품 페이지는 준비 중이에요'; b.disabled=true; return }
+  if(act==='brew') return openPanel('pay');
+  if(act==='paid'){ POT.length=0; refreshBag(); openPanel('stir'); return }
+  if(act==='ship') return openPanel('ship');
+  if(act==='again') return openPanel('catch');
+  if(act==='link'){ const u=LINKS[b.dataset.k]; if(u) window.open(u,'_blank','noopener'); return }
+  if(act==='drive'){ if(LINKS.drive) window.open(LINKS.drive,'_blank','noopener'); else { b.textContent='드라이브 링크 준비 중이에요'; b.disabled=true } return }
+  if(act==='doll'){ if(LINKS.doll) window.open(LINKS.doll,'_blank','noopener'); else { b.textContent='구매 링크 준비 중이에요'; b.disabled=true } return }
+});
+
+/* ---------- 다이달로스 충돌구: the moon altar and the giant cat cauldron ---------- */
+// cute curses (sample copy)
+const CHARMS=[
+  {img:0,name:'초승달 딸꾹질 부적',text:'중요한 순간마다 딸꾹질이 꼭 세 번 난다.'},
+  {img:1,name:'무거운 눈꺼풀 부적',text:'회의 시간에만 졸음이 쏟아진다.'},
+  {img:2,name:'고양이 털 부적',text:'검은 옷을 입은 날에만 고양이 털이 잔뜩 붙는다.'},
+  {img:3,name:'양말 한 짝 부적',text:'빨래할 때마다 양말이 한 짝씩 사라진다.'},
+  {img:3,name:'풀리는 신발끈 부적',text:'바쁠 때마다 신발끈이 스르르 풀린다.'},
+  {img:0,name:'라면 물 부적',text:'라면 물이 늘 조금씩 많다.'},
+  {img:1,name:'5분 늦은 알람 부적',text:'알람이 딱 5분씩 늦게 울린다.'},
+  {img:2,name:'하루 늦은 택배 부적',text:'기다리는 택배가 꼭 하루씩 늦게 온다.'},
+];
+let ALTAR_SEL=[];
+const esc=t=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- 반데그라프 · 달의 약초 온실: inside a purple glass greenhouse, 만두라고 buried in its four beds ---------- */
+// one entry per seedling; kind is drawn once, and a seedling gives its seed only once
+const VDG={seeds:0,plots:null};
+const VDG_PLOTS=[[100, 378], [164, 418], [476, 378], [412, 418], [164, 518], [100, 558], [412, 518], [476, 558], [100, 658], [164, 698], [476, 658], [412, 698]];   // px, two per planter
+const VDG_BEDS=[[60, 352], [372, 352], [60, 492], [372, 492], [60, 632], [372, 632]];
+const MDR_NAMES=['새싹 만두라고','하트잎 만두라고','보라잎 만두라고'];
+const MDR_LEAF=[16,20,19], KY=322;   // KY: where 대왕 만두라고 stands
+const MDR_TALK={
+  king:['…나는 이 온실의 대왕 만두라고. 화단의 아이들은 모두 내 씨앗에서 났단다.','뽑힌 아이 뿌리에서 떨어진 씨앗은 네가 가져가렴. 지구의 흙에서도 싹을 틔울 거야.','머리 위 트리 장식? 토끼쵸들이 달아 줬지. 반짝반짝 예쁘지 않니.','쉿… 화단에서 자는 아이들은 뽑히는 순간에만 눈을 번쩍 뜬단다.'],
+  0:['…새근새근. 흙 속이 더 따뜻했는데.','뿌리가 간질간질해…','대왕님 트리 밑이 제일 아늑해.'],
+  1:['흥, 뽑아 달라고 한 적 없거든!','…그래도 바깥 공기는 나쁘지 않네.','하트 모양 잎사귀라고 다 다정한 건 아니야.'],
+  2:['삐약! 잎사귀에 별이 떴어!','대왕님이 그러는데, 씨앗은 꼭 지구에 심으래.','보라색 잎은 밤에만 반짝반짝해.']};
+// a small … bubble over the guest whenever something nearby can be checked, talked to or picked up
+function guestBubble(sc,on){
+  if(!sc.bub){ sc.bub=sc.add.image(0,0,'bubble').setOrigin(.5,1).setDepth(9700).setVisible(false); sc.bub.t=0 }
+  const show=on&&!msgOpen&&!sc.cut&&!sc.intro; sc.bub.setVisible(show); if(!show) return;
+  sc.bub.t+=.08; sc.bub.setPosition(Math.round(sc.p.x+10),Math.round(sc.p.y-(sc.hat?46:38)-Math.abs(Math.sin(sc.bub.t))*2));
+}   // rows of each sprite that show above the soil
+class Vdg extends Phaser.Scene{
+  constructor(){super('vdg')}
+  init(d){this.who=d.who||'star'}
+  create(){
+    this.cut=false; this.path=[]; this.stepT=0; this.hat=null; this.face='up'; this.nearIt=null;
+    if(!VDG.plots) VDG.plots=VDG_PLOTS.map(()=>({kind:Math.floor(Math.random()*3),pulled:false,taken:false}));
+    // ---- inside the greenhouse: a little farm under purple glass — wooden planters in rows, tools and sacks, 대왕 만두라고 at the end of the aisle
+    const W=576,H=960, MX=W/2;
+    this.add.image(0,0,'vg_room').setOrigin(0).setDepth(0);
+    // walkable = the stone floor and the front steps; planters, 대왕 만두라고, bushes and farm things are in the way
+    this.solid=[[0,0,W,150],[0,0,40,H],[536,0,W,H],[0,852,228,H],[348,852,W,H],[0,940,W,H],[222,276,132,48]];
+    VDG_BEDS.forEach(([bx,by],i)=>{ this.add.image(bx,by,'vg_fbed'+i).setOrigin(0).setDepth(by+20); this.solid.push([bx,by,144,96]) });
+    // 대왕 만두라고: the tree-topped one, now and then hopping, swaying, shuffling and turning round
+    this.king=this.add.image(MX,KY,'king_front').setOrigin(.5,1).setDepth(KY);
+    this.kingSh=this.add.ellipse(MX,KY-2,124,18,0x0c0b0e,.45).setDepth(KY-1);
+    this.add.ellipse(MX,220,260,190,0x9fe0a0,.03).setBlendMode('ADD').setDepth(1);
+    // thick grey leaves crowding in behind 대왕 만두라고
+    for(const [k,x,y] of [[3,212,214],[2,186,182],[0,236,172],[1,170,236],[3,250,190],[2,206,262],[0,160,290],[1,232,296],[2,262,240],[0,280,168],[3,184,312]]) for(const fl of [false,true]){
+      const gx=fl?W-x:x, gg=this.add.image(gx,y,'vg_grass'+k).setOrigin(.5,1).setFlipX(fl).setDepth(Math.min(y,KY-3));
+      this.tweens.add({targets:gg,scaleY:{from:1,to:1.04},duration:1500+((gx*5+y)%900),yoyo:true,repeat:-1,ease:'Sine.easeInOut'}) }
+    this.kingIdle();
+    // left and right mirror each other: bushes and leaves along the walls, the top corners and the front
+    const mirror=(list,fn)=>{ for(const [k,x,y,...r] of list){ fn(k,x,y,false,...r); fn(k,W-x,y,true,...r) } };
+    mirror([[3,64,236],[0,92,186],[2,182,200],[1,170,334],[0,214,282],[2,60,312],[1,110,452+20],[3,58,610],[1,110,752],[3,62,800],[2,170,842],[0,210,790]],(k,x,y,fl)=>{
+      const g=this.add.image(x,y,'vg_grass'+k).setOrigin(.5,1).setFlipX(fl).setDepth(y);
+      this.tweens.add({targets:g,scaleY:{from:1,to:1.03},duration:1600+((x*7+y)%900),yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+      if(k>=2) this.solid.push([x-g.width/2+6,y-10,g.width-12,10]) });
+    // small 만두라고 already out of the soil, pottering about
+    this.talkers=[{x:MX,y:KY+4,r:100,kind:'king',n:0,king:true}];
+    this.walkers=[];
+    for(const [k,x,y,zone] of [[2,100,250,[50,160,230,340]],[0,476,250,[346,160,526,340]],[1,480,320,[346,160,526,340]],[0,110,820,[50,746,220,846]],[2,470,820,[356,746,526,846]]]){
+      const m=this.standUp(x,y,k); const w={m,kind:k,zone,tx:x,ty:y,wait:Math.random()*2000}; this.walkers.push(w); const t={r:T*1.1,kind:k,n:0}; Object.defineProperties(t,{x:{get:()=>w.m.x},y:{get:()=>w.m.y}}); this.talkers.push(t) }
+    const C=24; this.C=C; this.M={width:W/C,height:H/C};
+    this.plots=VDG_PLOTS.map(([x,y],i)=>{ const st=VDG.plots[i], o={i,x,y,st};
+      if(!st.pulled) this.bury(o);
+      else { this.add.image(x,y+2,'mdr_hole').setOrigin(.5,1).setDepth(2); o.mdr=this.standUp(x-this.side(st.kind),y+4,st.kind) }
+      if(st.pulled&&!st.taken) o.seed=this.dropSeedAt(x+3,y+18);
+      return o });
+    // guest, at the greenhouse crater's south edge
+    this.p=this.add.sprite(288,916,this.who,1).setOrigin(.5,.94);
+    for(const [kk,row] of [['down',0],['left',1],['right',2],['up',3]]) if(!this.anims.exists(`${this.who}-${kk}`))
+      this.anims.create({key:`${this.who}-${kk}`,frames:this.anims.generateFrameNumbers(this.who,{frames:[row*3,row*3+1,row*3+2,row*3+1]}),frameRate:7,repeat:-1});
+    this.p.setFrame(3*3+1); this.pshadow=this.add.ellipse(this.p.x,this.p.y-2,22,6,0x0c0b0e,.45);
+    if(SANTA.got) this.wearHat(false);
+    // the '뽑기' tag over a seedling within reach
+    this.tag=this.add.text(0,0,'뽑기',{fontFamily:'Galmuri11',fontSize:'11px',color:'#efeef1',backgroundColor:'#1c1b20',padding:{x:4,y:2}}).setOrigin(.5,1).setDepth(9600).setVisible(false);
+    // camera
+    const cam=this.cameras.main; cam.setBounds(0,0,W,H); cam.setRoundPixels(true); cam.setBackgroundColor('#38373e');
+    const fit=()=>{const z=Math.max(1,Math.min(4*DPR,Math.floor(Math.min(innerWidth/(9*T),innerHeight/(6.5*T))*DPR+ZR)));cam.setZoom(z)};
+    fit(); this.scale.on('resize',fit); this.events.once('shutdown',()=>{ this.scale.off('resize',fit); $('act').textContent='살피기' });
+    cam.startFollow(this.p,true,.15,.15); cam.setFollowOffset(0,30); cam.fadeIn(500,20,19,23);
+    // input
+    this.keys=this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,ENTER,Z');
+    this.input.keyboard.on('keydown',e=>{ if(['Space','Enter','KeyZ'].includes(e.code)){ if(msgOpen) nextMsg(); else if(!this.cut) this.act() } });
+    this.input.on('pointerdown',ptr=>{
+      if(msgOpen){nextMsg(); return} if(this.cut) return;
+      const wx=ptr.worldX, wy=ptr.worldY, it=this.target();
+      if(it&&Phaser.Math.Distance.Between(wx,wy,it.x,it.y-8)<T*.7){ this.act(); return }
+      this.walkTo(Math.floor(wx/this.C),Math.floor(wy/this.C));
+    });
+    $('act').onclick=()=>{ if(msgOpen) nextMsg(); else if(this.scene.isActive()&&!this.cut) this.act() };
+    $('area').innerHTML='<b>반데그라프 충돌구</b><small>Van de Graaff · 달의 약초 온실</small>'; $('help').textContent='방향키·WASD 이동 · 클릭한 곳으로 걷기 · Space/Enter 뽑기·줍기·말걸기';
+    document.body.classList.remove('in-shop'); this.input.setDefaultCursor(CUR);
+    const area=$('area'); area.style.opacity=1; setTimeout(()=>area.style.opacity=.55,4500);
+    if(!VDG.seen){ VDG.seen=true; say('달의 약초 온실','보랏빛 유리 아래 작은 농장. 통로 끝에 대왕 만두라고가 앉아 있고, 나무 화분마다 만두라고 잎사귀가 삐죽삐죽 올라와 있다.') }
+  }
+  // the nearest thing within reach: a seed on the ground first, then a seedling still in the soil
+  target(){
+    let best=null, bd=1e9;
+    for(const o of this.plots){
+      if(o.seed){ const d=Phaser.Math.Distance.Between(this.p.x,this.p.y,o.seed.x,o.seed.y); if(d<T*1.35&&d<bd){bd=d;best={o,what:'seed',x:o.seed.x,y:o.seed.y}} }
+      if(!o.st.pulled){ const d=Phaser.Math.Distance.Between(this.p.x,this.p.y,o.x,o.y+4); if(d<T*1.35&&d<bd){bd=d;best={o,what:'pull',x:o.x,y:o.y-MDR_LEAF[o.st.kind]+6}} }
+    }
+    if(best) return best;
+    // anyone to talk to: 대왕 만두라고 at the end of the aisle, or a 만두라고 standing about (pulled ones too)
+    const ts=[...this.talkers,...this.plots.filter(o=>o.mdr).map(o=>(o.talk=o.talk||{kind:o.st.kind,n:0,r:T*1.1},Object.assign(o.talk,{x:o.mdr.x,y:o.mdr.y})))];
+    for(const t of ts){ const d=Phaser.Math.Distance.Between(this.p.x,this.p.y,t.x,t.y); if(d<t.r&&d<bd){bd=d;best={t,what:'talk',x:t.x,y:t.y}} }
+    return best;
+  }
+  act(){ const it=this.target(); if(!it) return; if(it.what==='pull') this.pull(it.o); else if(it.what==='seed') this.pick(it.o); else this.talk(it.t) }
+  talk(t){
+    const L=MDR_TALK[t.kind], who=t.kind==='king'?'대왕 만두라고':MDR_NAMES[t.kind];
+    sfx.pop(); say(who,L[t.n++%L.length]);
+  }
+  // the sheet's 만두라고 sit in the soil with only their leaves showing; how much shows depends on the kind
+  side(kind){ return Math.round(this.textures.get(`mdr${kind}_shut`).getSourceImage().width/2)+8 }
+  bury(o){
+    const kind=o.st.kind, gy=o.y+2, key=`mdr${kind}_shut`, h=this.textures.get(key).getSourceImage().height, leaf=MDR_LEAF[kind];
+    o.mound=this.add.image(o.x,gy+2,'mdr_mound').setOrigin(.5,1).setDepth(gy-1);
+    o.tuft=this.add.image(o.x,gy+h-leaf,key).setOrigin(.5,1).setDepth(gy); o.tuft.setCrop(0,0,o.tuft.width,leaf);
+    this.tweens.add({targets:o.tuft,x:{from:o.x-1,to:o.x+1},duration:1300+o.i*170,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+  }
+  kingIdle(){
+    const k=this.king, MX=288;
+    const next=()=>this.time.delayedCall(2600+Math.random()*3400,()=>{ if(!this.king) return; act[Math.floor(Math.random()*act.length)]() });
+    const face=f=>{ k.setTexture(f==='front'?'king_front':f==='back'?'king_back':'king_side').setFlipX(f==='right') };
+    const act=[
+      ()=>{ sfx.thud(); this.tweens.add({targets:k,y:{from:KY,to:KY-14},duration:180,yoyo:true,repeat:1,ease:'Quad.easeOut',onComplete:next}) },   // a heavy little hop
+      ()=>this.tweens.add({targets:k,angle:{from:-4,to:4},duration:420,yoyo:true,repeat:2,ease:'Sine.easeInOut',onComplete:()=>{k.setAngle(0);next()}}),   // sway, the tree rustling
+      ()=>{ const dir=Math.random()<.5?-1:1, tx=Phaser.Math.Clamp(k.x+dir*18,MX-26,MX+26); face(tx<k.x?'left':'right');
+        this.tweens.add({targets:[k,this.kingSh],x:tx,duration:900,ease:'Sine.easeInOut',onUpdate:()=>k.setY(KY-Math.abs(Math.sin(k.x/4))*2),onComplete:()=>{face('front');k.setY(KY);next()}}) },   // shuffle sideways
+      ()=>{ const seq=['right','back','left','front']; let i=0; const step=()=>{ face(seq[i++]); if(i<seq.length) this.time.delayedCall(420,step); else next() }; step() },   // turn all the way round
+    ];
+    next();
+  }
+  wander(dt){
+    for(const w of this.walkers){
+      if(this.cut) return;
+      if(w.wait>0){ w.wait-=dt; continue }
+      const dx=w.tx-w.m.x, dy=w.ty-w.m.y, d=Math.hypot(dx,dy);
+      if(d<1.5){ w.wait=1500+Math.random()*3500; const [x0,y0,x1,y1]=w.zone; w.tx=x0+Math.random()*(x1-x0); w.ty=y0+Math.random()*(y1-y0); continue }
+      const sp=18*dt/1000, nx=w.m.x+dx/d*sp, ny=w.m.y+dy/d*sp;
+      if(this.hit(nx,ny)||Phaser.Math.Distance.Between(nx,ny,this.p.x,this.p.y)<16){ w.tx=w.m.x; w.ty=w.m.y; continue }
+      w.m.setPosition(nx,ny).setDepth(ny).setFlipX(dx>0); w.m.angle=Math.sin(performance.now()/90)*4;
+      if(d<2) w.m.angle=0;
+    }
+  }
+  standUp(x,y,kind){ const m=this.add.image(x,y,`mdr${kind}_shut`).setOrigin(.5,1).setDepth(y);
+    this.tweens.add({targets:m,scaleY:{from:1,to:1.05},duration:1200,yoyo:true,repeat:-1,ease:'Sine.easeInOut'}); return m }
+  dropSeedAt(x,y){ const s=this.add.image(x,y,'mdr_seed').setOrigin(.5,1).setDepth(y);
+    s.glint=this.add.rectangle(x-1,y-6,1,1,0xffffff).setDepth(y+1); this.tweens.add({targets:s.glint,alpha:{from:0,to:1},duration:500,yoyo:true,repeat:-1,repeatDelay:700}); return s }
+  pull(o){
+    this.cut=true; this.path=[]; this.tag.setVisible(false); $('act').classList.remove('show');
+    const {x,y}=o, kind=o.st.kind, gy=y+2, m=o.tuft, h=m.height, w=m.width, top=gy-12;
+    o.st.pulled=true;
+    // the guest steps aside so nothing hides the moment
+    const dx=x-this.p.x, dy=gy-this.p.y; this.face=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'); this.p.setFrame(this.restFrame());
+    // 1. the leaves shake
+    this.tweens.killTweensOf(m); m.setX(x); sfx.step();
+    this.tweens.add({targets:m,x:{from:x-2,to:x+2},duration:60,yoyo:true,repeat:4,onComplete:()=>{
+      // 2. it comes up with soil on its roots — eyes shut until it is all the way out
+      m.setX(x); o.mound.destroy(); this.add.image(x,gy,'mdr_hole').setOrigin(.5,1).setDepth(2); m.setDepth(gy+1);
+      const crop=()=>m.setCrop(0,0,w,Phaser.Math.Clamp(gy-(m.y-h),0,h));
+      const clods=[[-5,0],[4,-1],[0,1],[7,1]].map(([dx,dy],i)=>({dx,dy,r:this.add.rectangle(x+dx,m.y+dy,2+(i%2),2,i%2?0x564840:0x42372f).setDepth(gy+2)}));
+      const stick=()=>{ for(const c of clods) c.r.setPosition(x+c.dx,m.y-1+c.dy).setVisible(m.y-1+c.dy<gy) };
+      for(let i=0;i<5;i++){ const c=this.add.rectangle(x+(i-2)*4,gy-2,2,2,i%2?0x564840:0x42372f).setDepth(gy+2);
+        this.tweens.add({targets:c,x:c.x+(i-2)*5,y:{from:gy-2,to:gy-12-(i%3)*3},duration:220,yoyo:true,ease:'Quad.easeOut',onComplete:()=>c.destroy()}) }
+      sfx.thud(); stick();
+      this.tweens.add({targets:m,y:top,duration:620,ease:'Cubic.easeOut',onUpdate:()=>{crop();stick()},onComplete:()=>{
+        m.setCrop();
+        // the moment it is out: eyes snap open
+        m.setTexture(`mdr${kind}_open`); sfx.bell();
+        const fl=this.add.circle(x,top-h/2,h*.45,0xffffff,.7).setBlendMode('ADD').setDepth(gy+3);
+        this.tweens.add({targets:fl,scale:{from:.4,to:1.6},alpha:0,duration:320,onComplete:()=>fl.destroy()});
+        for(const [dx,dy] of [[-w/2-4,-h*.7],[w/2+4,-h*.7],[0,-h-6]]){ const sp=this.add.rectangle(x+dx,top+dy,2,2,0xffffff).setDepth(gy+3);
+          this.tweens.add({targets:sp,x:x+dx*1.5,y:top+dy-6,alpha:0,duration:380,onComplete:()=>sp.destroy()}) }
+        this.tweens.add({targets:m,scaleX:{from:1.2,to:1},scaleY:{from:.85,to:1},duration:240,ease:'Back.easeOut'});
+        // 3. the soil falls off the roots, and one seed with it — tok
+        this.time.delayedCall(420,()=>{
+          for(const c of clods) this.tweens.add({targets:c.r,y:gy+2+Math.random()*4,x:c.r.x+(c.dx>0?3:-3),duration:260,ease:'Quad.easeIn'});
+          const s=this.add.image(x+1,top,'mdr_seed').setOrigin(.5,1).setDepth(gy+4);
+          this.tweens.add({targets:s,x:x+3,duration:360});
+          this.tweens.add({targets:s,y:gy+16,duration:360,ease:'Quad.easeIn',onComplete:()=>{ sfx.pop(); s.destroy(); o.seed=this.dropSeedAt(x+3,gy+16);
+            this.tweens.add({targets:o.seed,y:{from:gy+16,to:gy+11},duration:90,yoyo:true}) }});
+          // then it hops down beside its hole and dozes off again
+          this.time.delayedCall(560,()=>{
+            for(const c of clods) this.tweens.add({targets:c.r,alpha:0,delay:600,duration:400,onComplete:()=>c.r.destroy()});
+            m.setTexture(`mdr${kind}_shut`); const sx=x-this.side(kind);
+            this.tweens.add({targets:m,x:sx,duration:320});
+            this.tweens.add({targets:m,y:top-10,duration:150,ease:'Quad.easeOut',onComplete:()=>
+              this.tweens.add({targets:m,y:gy+2,duration:170,ease:'Quad.easeIn',onComplete:()=>{ m.destroy(); o.mdr=this.standUp(sx,gy+2,kind);
+                say(MDR_NAMES[kind],'뽑히는 순간 눈을 번쩍 뜨더니… 금세 다시 꾸벅꾸벅 존다. 뿌리에서 씨앗 하나가 톡 떨어졌다.');
+                whenRead(()=>{ this.cut=false }) }})});
+          });
+        });
+      }});
+    }});
+  }
+  pick(o){
+    const s=o.seed; o.seed=null; o.st.taken=true; sfx.bell();
+    this.tweens.killTweensOf(s.glint); s.glint.destroy();
+    this.tweens.add({targets:s,y:s.y-22,alpha:0,duration:420,ease:'Quad.easeOut',onComplete:()=>s.destroy()});
+    VDG.seeds++; refreshBag();
+    say('만두라고 씨앗',`작고 단단한 씨앗. 소지품에 넣었다. (${VDG.seeds}개)`);
+  }
+  update(t,dt){
+    this.pshadow.setPosition(this.p.x,this.p.y-2).setDepth(this.p.y-1);
+    const it=(msgOpen||this.cut)?null:this.target();
+    if(it){ if(it.what==='talk') this.tag.setVisible(false); else this.tag.setText(it.what==='pull'?'뽑기':'줍기').setPosition(Math.round(it.x),Math.round(it.y-(it.what==='pull'?14:12))).setVisible(true);
+      $('act').textContent={pull:'뽑기',seed:'줍기',talk:'말걸기'}[it.what]; $('act').classList.add('show') }
+    else { this.tag.setVisible(false); if(!this.cut){ $('act').textContent='살피기'; $('act').classList.remove('show') } }
+    guestBubble(this,!!it); this.wander(dt);
+    if(msgOpen||this.cut){this.p.anims.stop();this.p.setFrame(this.restFrame());return}
+    const k=this.keys, sp=120*dt/1000;
+    let vx=(k.RIGHT.isDown||k.D.isDown)-(k.LEFT.isDown||k.A.isDown), vy=(k.DOWN.isDown||k.S.isDown)-(k.UP.isDown||k.W.isDown);
+    if(vx||vy) this.path=[];
+    else if(this.path.length){ const n=this.path[0], dx=n.x-this.p.x, dy=n.y-this.p.y;
+      if(Math.abs(dx)<3&&Math.abs(dy)<3){this.path.shift()} else {vx=Math.sign(dx)*(Math.abs(dx)>2);vy=Math.sign(dy)*(Math.abs(dy)>2)} }
+    if(vx&&vy){vx*=.7071;vy*=.7071}
+    if(vx||vy){ const nx=this.p.x+vx*sp, ny=this.p.y+vy*sp;
+      if(this.freeAt(nx,this.p.y)) this.p.x=nx; if(this.freeAt(this.p.x,ny)) this.p.y=ny;
+      this.face=Math.abs(vx)>Math.abs(vy)?(vx>0?'right':'left'):(vy>0?'down':'up');
+      this.p.anims.play(`${this.who}-${this.face}`,true);
+      if((this.stepT+=dt)>260){this.stepT=0;sfx.step()} }
+    else{this.p.anims.stop();this.p.setFrame(this.restFrame())}
+    this.p.setDepth(this.p.y);
+  }
+}
+for(const f of ['restFrame','wearHat']) Vdg.prototype[f]=Moon.prototype[f];
+// collision for the greenhouse: solid rectangles in world pixels, paths on a 24px grid
+Vdg.prototype.hit=function(x,y){ for(const [rx,ry,rw,rh] of this.solid) if(x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh) return true; return false };
+Vdg.prototype.free=function(cx,cy){ const C=this.C; return cx>=0&&cy>=0&&cx<this.M.width&&cy<this.M.height&&!this.hit((cx+.5)*C,(cy+.5)*C) };
+Vdg.prototype.freeAt=function(x,y){ for(const [dx,dy] of [[-10,-4],[10,-4],[-10,4],[10,4]]) if(this.hit(x+dx,y+dy)) return false; return true };
+Vdg.prototype.walkTo=function(gx,gy){
+  const C=this.C, Wc=this.M.width, sx=Math.floor(this.p.x/C), sy=Math.floor(this.p.y/C);
+  if(!this.free(gx,gy)){ let best=null; for(const [dx,dy] of [[0,1],[1,0],[-1,0],[0,-1],[0,2],[2,0],[-2,0],[0,-2],[1,1],[-1,1]]) if(this.free(gx+dx,gy+dy)){best=[gx+dx,gy+dy];break}
+    if(!best) return; [gx,gy]=best }
+  const prev=new Map(), key=(x,y)=>y*Wc+x, q=[[sx,sy]]; prev.set(key(sx,sy),null);
+  while(q.length){ const [x,y]=q.shift(); if(x===gx&&y===gy) break;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx,ny=y+dy,k=key(nx,ny); if(this.free(nx,ny)&&!prev.has(k)){prev.set(k,[x,y]);q.push([nx,ny])} } }
+  if(!prev.has(key(gx,gy))) return;
+  const out=[]; let c=[gx,gy]; while(c){out.unshift(c); c=prev.get(key(c[0],c[1]))}
+  this.path=out.slice(1).map(([x,y])=>({x:(x+.5)*C,y:(y+.5)*C}));
+};
+
+class Daedalus extends Phaser.Scene{
+  constructor(){super('daedalus')}
+  init(d){this.who=d.who||'star'}
+  create(){
+    // the stone ring, altar and cat are drawn at 2x; the guest and 토끼쵸 stay 1x, so they read small in a big place
+    const SH=332, cx=320, cam=this.cameras.main; this.busy=false;
+    cam.setBackgroundColor('#141317'); cam.setRoundPixels(true);
+    const fit=()=>{const r=Math.min(innerWidth/640,(innerHeight-(innerWidth<600?150:40))/370); let z=Math.max(1,Math.min(4*DPR,Math.floor(r*DPR+ZR)));
+      if(this.scale.height>this.scale.width*1.3) z=Math.max(z,Math.round(this.scale.width/340));   // tall phones: closer in, so the scene fills the height instead of sky
+      cam.setZoom(z);
+      // tall phone screens: keep the floor from running on empty below the altar, and pin the 초근경 rocks to the bottom corners of what is shown
+      const vh=this.scale.height/z; this.baseCy=Math.min(240,Math.max(560-vh/2,-200)); this.camX=this.camX??cx; this.camY=this.baseCy; this.view(true) };
+    this.foreRocks=[];
+    fit(); this.scale.on('resize',fit); this.events.once('shutdown',()=>this.scale.off('resize',fit));
+    this.input.setDefaultCursor(CUR); document.body.classList.add('in-shop');
+    // 원경: sky, stars, far ridges · 중경: the stone ring · 근경: altar, cat, 토끼쵸, guest · 초근경: dark rocks right in front
+    const far=this.add.container(0,0).setDepth(-20), hills=this.add.container(0,0).setDepth(-10), fore=this.add.container(0,0).setDepth(900);
+    for(let i=0;i<420;i++){ const st=this.add.rectangle(Math.round(-300+Math.random()*1240),Math.round(-560+Math.random()*720),1,1,0xefeef1,.15+Math.random()*.6); far.add(st);
+      if(i%9==0) this.tweens.add({targets:st,alpha:.05,duration:900+Math.random()*1500,yoyo:true,repeat:-1}) }
+    const ridge=(g,col,y0,amp,step,seed)=>{ g.fillStyle(col,1); g.beginPath(); g.moveTo(-400,500); let x=-400,k=seed;
+      while(x<=1040){ k=(k*9301+49297)%233280; g.lineTo(x,Math.round(y0-(k/233280)*amp)); x+=step } g.lineTo(1040,500); g.closePath(); g.fillPath() };
+    const g1=this.add.graphics(); ridge(g1,0x1f1e24,150,40,30,7); far.add(g1);
+    const g2=this.add.graphics(); ridge(g2,0x36353c,172,30,22,3); hills.add(g2);
+    const g3=this.add.graphics(); ridge(g3,0x44424b,174,10,16,11); hills.add(g3);
+    // the floor is the same stone grey as the altar ring's floor, so the ring sits in it without a seam
+    this.add.rectangle(cx,166,2000,700,0x54525c).setOrigin(.5,0).setDepth(-5);
+    for(let i=0;i<160;i++) this.add.rectangle(Math.round(cx-640+Math.random()*1280),Math.round(170+Math.random()*320),1,1,Math.random()<.5?0x66646e:0x46444d).setDepth(-5);
+    for(const [k,x,y,sy] of [['craterM',-20,300,.4],['craterL',-90,400,.38],['craterM',660,290,.4],['craterL',730,400,.38]]) this.add.image(x,y,k).setOrigin(.5,1).setScale(1,sy).setDepth(-4).setAlpha(.8);
+    this.add.image(0,0,'dd_mid').setOrigin(0).setScale(2).setDepth(0);
+    // 초근경: big 토끼쵸 rocks in front, drawn in closer toward the path
+    for(const [k,x,y,sc,fl] of [['rtk0',6,474,3,false],['rtk4',84,486,3,true],['rtk7',636,472,3,true],['rtk5',558,486,3,false]]){
+      this.add.ellipse(x,y-6,this.textures.get(k).getSourceImage().width*sc*.85,16,0x0c0b0e,.45).setDepth(y-1);
+      this.add.image(x,y,k).setOrigin(.5,1).setScale(sc).setFlipX(fl).setTint(0xb2b1ba).setDepth(y) }
+    // vignette: the edges of the view fall away into dark, so a wide screen doesn't show acres of bare floor
+    if(!this.textures.exists('vign')){ const N=512, t=this.textures.createCanvas('vign',N,N), c=t.getContext();
+      const g=c.createRadialGradient(N/2,N*.44,N*.22,N/2,N*.44,N*.7);
+      g.addColorStop(0,'rgba(12,11,16,0)'); g.addColorStop(.5,'rgba(12,11,16,0.18)'); g.addColorStop(.78,'rgba(12,11,16,0.55)'); g.addColorStop(1,'rgba(12,11,16,0.9)');
+      c.fillStyle=g; c.fillRect(0,0,N,N); t.refresh() }
+    this.vign=this.add.image(0,0,'vign').setScrollFactor(0).setDepth(2000).setOrigin(.5);
+    fit();
+    this.input.on('pointermove',ptr=>{ const dx=ptr.x/this.scale.width-.5, dy=ptr.y/this.scale.height-.5;
+      far.setPosition(Math.round(-dx*8),Math.round(-dy*4)); hills.setPosition(Math.round(-dx*4),0); fore.setPosition(Math.round(dx*14),Math.round(dy*6)) });
+    // the altar, and the giant cat cauldron asleep on top of it
+    this.add.ellipse(cx,SH-2,272,18,0x0c0b0e,.55).setDepth(2);
+    this.cat=this.add.image(cx,SH-124+44,'cat_sleep').setOrigin(.5,1).setScale(2).setDepth(3);
+    this.altar=this.add.image(cx,SH,'altar').setOrigin(.5,1).setScale(2).setDepth(4);
+    // every candle flame here is a live sprite that flickers: the altar's candles and the pink ones on the ring's stone stands
+    const flick=(img,x,y,sc,dep)=>{ const f=this.add.image(x,y,img).setOrigin(.5,1).setScale(sc).setDepth(dep);
+      const gl=this.add.circle(x,y-4*sc/2,5*sc,0xffa0c8,.18).setBlendMode('ADD').setDepth(dep);
+      const go=()=>{ if(!f.scene) return; const k=.78+Math.random()*.4; f.setScale(sc*(.9+Math.random()*.2),sc*k).setAlpha(.82+Math.random()*.18); gl.setAlpha(.1+Math.random()*.16).setScale(.85+Math.random()*.3);
+        this.time.delayedCall(70+Math.random()*110,go) }; go() };
+    [[26,11],[98,11],[11.5,26],[112.5,26],[11.5,44],[112.5,44],[18.5,10],[105.5,10]].forEach(([x,y],i)=>flick('aflame'+i,cx-124+x*2,SH-124+y*2,2,5));
+    for(const [x,base,h] of [[60,90,9],[65,91,5],[51,149,6],[56,148,11],[61,149,6]]) for(const mx of [x,320-x-3]) flick('pflame',(mx+1.5)*2,(base-h-1)*2,2,1);
+    this.mouth={x:cx,y:SH-124+44-106+26};
+    this.brewGlow=this.add.ellipse(this.mouth.x,this.mouth.y,80,20,PINK,.12).setBlendMode('ADD').setDepth(5);
+    this.tweens.add({targets:this.brewGlow,alpha:{from:.06,to:.2},duration:1400,yoyo:true,repeat:-1});
+    this.zz=this.add.text(cx+58,this.mouth.y-34,'z',{fontFamily:'Galmuri11',fontSize:'14px',color:'#c9c7cc'}).setDepth(6);
+    this.zy=this.zz.y; this.tweens.add({targets:this.zz,y:this.zy-20,alpha:{from:.9,to:0},duration:1800,repeat:-1});
+    // lit 토끼쵸 on the floor around the altar
+    // 토끼쵸 rocks sit where the ring meets the floor on both sides
+    for(const [k,x,y,sc,fl] of [['rtk4',188,384,1,true],['rtk5',452,384,1,false],['rtk6',-14,222,1,false],['rtk1',-128,298,2,false],['rtk2',-74,326,1,true],['rtk6',722,226,1,true],['rtk0',798,294,2,true],['rtk3',762,352,2,false]]){
+      const im=this.add.image(x,y,k).setOrigin(.5,1).setScale(sc).setFlipX(fl).setDepth(y);
+      this.add.ellipse(x,y-2,im.displayWidth*.85,Math.max(6,im.displayWidth*.18),0x0c0b0e,.5).setDepth(y-1) }
+    // two more cauldron cats, seen side-on, dozing either side of the ring and facing the altar
+    this.sideCats=[];
+    for(const [x,fl] of [[80,true],[560,false]]){ const y=396;
+      this.add.ellipse(x,y-3,176,20,0x0c0b0e,.5).setDepth(y-1);
+      const c=this.add.image(x,y,'cat_side').setOrigin(.5,1).setScale(2).setFlipX(fl).setDepth(y); this.sideCats.push(c);
+      this.tweens.add({targets:c,scaleY:{from:2,to:2.06},duration:1800+(fl?300:0),yoyo:true,repeat:-1,ease:'Sine.easeInOut'}) }
+    // a stone path from the front of the screen up to the altar
+    { const g=this.add.graphics().setDepth(1), y0=SH-6, y1=560, w0=64, w1=170;
+      let y=y0, h=9, row=0;
+      while(y<y1){ const t0=(y-y0)/(y1-y0), t1=Math.min(1,(y+h-y0)/(y1-y0)), a0=w0+(w1-w0)*t0, a1=w0+(w1-w0)*t1;
+        g.fillStyle(0x3d3c42,1); g.fillPoints([{x:cx-a0,y},{x:cx+a0,y},{x:cx+a1,y:y+h},{x:cx-a1,y:y+h}],true);
+        const n=row%2?4:3;
+        for(let i=0;i<n;i++){ const u0=i/n, u1=(i+1)/n, x0=cx-a0+2*a0*u0+1, x1=cx-a0+2*a0*u1-1, x2=cx-a1+2*a1*u1-1, x3=cx-a1+2*a1*u0+1;
+          g.fillStyle([0x77767e,0x6e6d76,0x7c7b83][(i+row)%3],1); g.fillPoints([{x:x0,y:y+1},{x:x1,y:y+1},{x:x2,y:y+h-1},{x:x3,y:y+h-1}],true);
+          g.fillStyle(0x8e8d95,1); g.fillRect(Math.round(x0+1),y+1,Math.max(1,Math.round(x1-x0-2)),1) }
+        y+=h; h=Math.min(22,h+1.5); row++ }
+    }
+    // lit 토끼쵸 on the floor around the altar
+    for(const [x,y,k,fl] of [[206,346,'tokki_front_s',false],[436,346,'tokki_side_s',true]]){
+      this.add.ellipse(x,y-1,22,5,0x0c0b0e,.5).setDepth(y-1);
+      this.add.image(x,y,k+'L').setOrigin(.5,1).setDepth(y).setFlipX(fl);
+      for(const [dx,dy] of WICKS[k]){ const f=this.add.sprite(x+(fl?-dx:dx),y+dy+2,'flame',0).setOrigin(.5,1).setDepth(y+1).play('flame'); f.anims.setProgress(Math.random());
+        this.tweens.add({targets:this.add.circle(f.x,f.y-5,6,0xffb05a,.22).setBlendMode('ADD').setDepth(y+2),alpha:{from:.15,to:.35},duration:220,yoyo:true,repeat:-1}) }
+    }
+    // the guest, in front of the altar, looking up at it
+    const g=this.who; this.anims.exists(`${g}-up`)||this.anims.create({key:`${g}-up`,frames:this.anims.generateFrameNumbers(g,{frames:[9,10,11,10]}),frameRate:7,repeat:-1});
+    for(const [k,row] of [['down',0],['left',1],['right',2]]) this.anims.exists(`${g}-${k}`)||this.anims.create({key:`${g}-${k}`,frames:this.anims.generateFrameNumbers(g,{frames:[row*3,row*3+1,row*3+2,row*3+1]}),frameRate:7,repeat:-1});
+    this.guest=this.add.sprite(cx-40,SH+24,g,10).setOrigin(.5,1).setDepth(SH+24);
+    this.gsh=this.add.ellipse(cx-40,SH+22,26,6,0x0c0b0e,.5).setDepth(SH+23);
+    // the guest can walk about the floor in front of the ring; the view follows so the whole place can be seen
+    this.keys=this.input.keyboard.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D'); this.tgt=null;
+    if(SANTA.got){ const h=this.add.image(0,0,'santa_hat').setOrigin(.5,1).setDepth(401), f=()=>h.setPosition(Math.round(this.guest.x+2),Math.round(this.guest.y-38)).setDepth(this.guest.depth+1); this.events.on('update',f); this.events.once('shutdown',()=>this.events.off('update',f)) }
+    // what can be touched
+    this.hl=this.add.graphics().setDepth(300);
+    const hot=(name,x,y,w,h,fn)=>{ const z=this.add.zone(x,y,w,h).setOrigin(0).setInteractive({cursor:CUR_H});
+      z.on('pointerover',()=>{if(!panelOpen&&!this.busy)this.hl.clear().lineStyle(1,PINK,1).strokeRect(x+.5,y+.5,w-1,h-1)}); z.on('pointerout',()=>this.hl.clear());
+      z.on('pointerdown',()=>{ if(panelOpen||this.busy) return; if(msgOpen){nextMsg();return} sfx.click(); this.hl.clear(); fn() }); };
+    hot('제단',cx-124,SH-88,248,88,()=>{ ALTAR_SEL=[]; openPanel('altar') });
+    hot('가마솥 고양이',cx-70,SH-186,140,100,()=>say('가마솥 고양이',['…쿠울. (거대한 가마솥 고양이가 깊이 잠들어 있다.)','…골골골. 솥 안에서 분홍 물약이 천천히 돈다.','…(제단에 무언가를 바치면 깨어날 것 같다.)'][(this.cn=(this.cn||0)+1)%3]));
+    this.input.on('pointerdown',(ptr,over)=>{ if(!over.length&&msgOpen&&!panelOpen) nextMsg(); else if(!over.length&&!panelOpen&&!this.busy) this.tgt={x:Phaser.Math.Clamp(ptr.worldX,-90,730),y:Phaser.Math.Clamp(ptr.worldY,SH+16,556)} });
+    this.input.keyboard.on('keydown',e=>{ if(e.code==='Escape'&&panelOpen){ if(SAFE_CLOSE.includes($('panel').dataset.kind)) closePanel() } else if(['Space','Enter','KeyZ'].includes(e.code)&&msgOpen&&!panelOpen) nextMsg(); });
+    $('area').innerHTML='<b>다이달로스 충돌구</b><small>Daedalus · 달의 제단과 거대한 가마솥 고양이</small>'; $('area').style.opacity=1;
+    $('help').textContent='제단을 눌러 모은 재료를 바쳐 보세요 · 방향키나 바닥을 눌러 걷기'; $('act').classList.remove('show');
+    cam.fadeIn(500,20,19,23); setMapSlot();
+    this.time.delayedCall(700,()=>say('다이달로스','달 뒷면의 한가운데. 낡은 제단 너머로 거대한 가마솥 고양이가 잠들어 있다.'));
+  }
+  // the offering: each material floats from the altar into the cauldron, the cat wakes, a charm comes out
+  // place the camera (following the guest when the place is wider than the screen) and pin the 초근경 rocks to the bottom corners of the view
+  view(snap){
+    const cam=this.cameras.main, z=cam.zoom, vw=this.scale.width/z, vh=this.scale.height/z, g=this.guest, L=-130, R=770;
+    const wx=!g||vw>=R-L?320:Phaser.Math.Clamp(g.x,L+vw/2,R-vw/2), wy=g?Phaser.Math.Clamp(Math.max(this.baseCy,g.y-vh/2+70),-400,Math.max(this.baseCy,572-vh/2)):this.baseCy;
+    if(snap){ this.camX=wx; this.camY=wy } else { this.camX+=(wx-this.camX)*.12; this.camY+=(wy-this.camY)*.12 }
+    cam.centerOn(Math.round(this.camX),Math.round(this.camY));
+    const bot=this.camY+vh/2+8, Lx=this.camX-vw/2, Rx=this.camX+vw/2;
+    if(this.vign) this.vign.setPosition(cam.width/2,cam.height/2).setDisplaySize(vw+4,vh+4);
+  }
+  update(t,dt){
+    const g=this.guest; if(!g) return;
+    let vx=0, vy=0;
+    if(!msgOpen&&!panelOpen&&!this.busy){
+      const k=this.keys; vx=(k.RIGHT.isDown||k.D.isDown)-(k.LEFT.isDown||k.A.isDown); vy=(k.DOWN.isDown||k.S.isDown)-(k.UP.isDown||k.W.isDown);
+      if(vx||vy) this.tgt=null;
+      else if(this.tgt){ const dx=this.tgt.x-g.x, dy=this.tgt.y-g.y; if(Math.abs(dx)<2&&Math.abs(dy)<2) this.tgt=null; else { vx=Math.abs(dx)>2?Math.sign(dx):0; vy=Math.abs(dy)>2?Math.sign(dy):0 } }
+    } else this.tgt=null;
+    if(vx&&vy){vx*=.7071;vy*=.7071}
+    if(vx||vy){ const sp=100*dt/1000; g.x=Phaser.Math.Clamp(g.x+vx*sp,-90,730); g.y=Phaser.Math.Clamp(g.y+vy*sp,332+16,556);
+      g.play(`${this.who}-${Math.abs(vx)>Math.abs(vy)?(vx>0?'right':'left'):(vy>0?'down':'up')}`,true) }
+    else if(g.anims.isPlaying){ g.stop(); g.setFrame(10) }
+    g.setDepth(g.y); this.gsh.setPosition(g.x,g.y-2).setDepth(g.y-1);
+    this.view(false);
+  }
+  offer(list){
+    this.busy=true; this.tweens.killTweensOf(this.zz); this.zz.setVisible(false);
+    const cx=320, SH=332;
+    list.forEach((m,i)=>this.time.delayedCall(i*450,()=>{
+      const orb=this.add.container(cx+(i-(list.length-1)/2)*30,SH-60).setDepth(500);
+      orb.add(this.add.circle(0,0,7,PINK,.35).setBlendMode('ADD')); orb.add(this.add.circle(0,0,3,0xffffff));
+      orb.add(this.add.text(0,-12,m,{fontFamily:'Galmuri11',fontSize:'9px',color:'#efeef1'}).setOrigin(.5));
+      sfx.pop();
+      const x0=orb.x,y0=orb.y,o={t:0};
+      this.tweens.add({targets:o,t:1,duration:900,ease:'Sine.easeInOut',onUpdate:()=>{orb.setPosition(x0+(this.mouth.x-x0)*o.t,y0+(this.mouth.y-y0)*o.t-Math.sin(Math.PI*o.t)*70);orb.setScale(1-o.t*.5)},
+        onComplete:()=>{ orb.destroy(); sfx.thud(); this.splash() }});
+    }));
+    this.time.delayedCall(list.length*450+1200,()=>{
+      this.cat.setTexture('cat_awake'); for(const c of this.sideCats) c.setTexture('cat_side_awake'); sfx.bloom(); this.cameras.main.shake(300,.004);
+      this.tweens.add({targets:this.brewGlow,alpha:.4,duration:300,yoyo:true,repeat:2});
+      const c=CHARMS[Math.floor(Math.random()*CHARMS.length)];
+      const ch=this.add.image(this.mouth.x,this.mouth.y,'charm'+c.img).setScale(2).setDepth(501);
+      this.tweens.add({targets:ch,y:this.mouth.y-60,angle:{from:-10,to:8},duration:700,ease:'Back.easeOut',onComplete:()=>{
+        this.tweens.add({targets:ch,y:SH-70,duration:700,ease:'Sine.easeIn',onComplete:()=>{ ch.destroy(); openPanel('charm',CHARMS.indexOf(c)) }}) }});
+    });
+  }
+  splash(){ for(let i=0;i<8;i++){ const a=Math.PI+Math.random()*Math.PI, d=this.add.rectangle(this.mouth.x,this.mouth.y,3,3,i%2?PINK:0xff8fbb).setDepth(502);
+    this.tweens.add({targets:d,x:d.x+Math.cos(a)*30,y:d.y+Math.sin(a)*16-6,alpha:0,duration:500,onComplete:()=>d.destroy()}) } }
+  sleep(){ this.cat.setTexture('cat_sleep'); for(const c of this.sideCats) c.setTexture('cat_side'); this.zz.setVisible(true).setAlpha(0); this.tweens.add({targets:this.zz,y:{from:this.zy,to:this.zy-20},alpha:{from:.9,to:0},duration:1800,repeat:-1}); this.busy=false }
+}
+
+class Boot extends Phaser.Scene{
+  constructor(){super('boot')}
+  preload(){
+    this.load.on('progress',v=>{$('load').textContent=`달까지 가는 중… ${Math.round(v*100)}%`});
+    this.load.spritesheet('tiles','assets/tiles.png',{frameWidth:T,frameHeight:T});
+    this.load.image('peak','assets/peak.png'); this.load.image('key','assets/key.png');
+    for(const k of ['mandu','star_big','bag','bag_open','shop','shop_counter']) this.load.image(k,`assets/${k}.png`);
+    this.load.image('pstar','assets/star.png');
+    for(const k of ['mimic','banggu','snail_side1','snail_side2','snail_side3','net','doll','pot_scene','santa_hat','cat_sleep','cat_awake','cat_side_awake','pflame','aflame0','aflame1','aflame2','aflame3','aflame4','aflame5','aflame6','aflame7','altar','dd_mid','charm0','charm1','charm2','charm3']) this.load.image(k,`assets/${k}.png`);   // the pickup star (the key 'star' is the 작은 별 guest)
+    for(const b of ['front','side','back','front_s','side_s','back_s']) for(const v of ['A','L']) this.load.image(`tokki_${b}${v}`,`assets/tokki_${b}${v}.png`);
+    this.load.spritesheet('flame','assets/flame.png',{frameWidth:7,frameHeight:12});
+    for(const k of ['vg_room','vg_fbed0','vg_fbed1','vg_fbed2','vg_fbed3','vg_fbed4','vg_fbed5','king_front','king_side','king_back','vg_crate','vg_sack','cat_side','vg_can','vg_tools','vg_barrow','vg_grass0','vg_grass1','vg_grass2','vg_grass3','bubble','mdr_mound','mdr0_open','mdr0_shut','mdr1_open','mdr1_shut','mdr2_open','mdr2_shut','mdr_seed','mdr_hole']) this.load.image(k,`assets/${k}.png`);
+    for(const k of ['pebble1','pebble2','pebble3','pebble4','craterL','craterM','rockL','rockM','rtk0','rtk1','rtk2','rtk3','rtk4','rtk5','rtk6','rtk7','tokki_front','tokki_side','tokki_back','tokki_front_s','tokki_side_s','tokki_back_s','stone1','stone2','stone3','stone4','stone5','stone6']) this.load.image(k,`assets/${k}.png`);
+    this.load.spritesheet('poi','assets/poi_walk.png',{frameWidth:48,frameHeight:48});
+    this.load.spritesheet('kui','assets/kui_walk.png',{frameWidth:48,frameHeight:48});
+    for(const g of Object.keys(GUESTS)) this.load.spritesheet(g,`assets/${g}_walk.png`,{frameWidth:48,frameHeight:48});
+    this.load.json('map','maps/tsiolkovskiy.json');
+  }
+  create(){this.anims.create({key:'flame',frames:this.anims.generateFrameNumbers('flame',{frames:[0,1,2,1]}),frameRate:9,repeat:-1});$('load').hidden=true;for(const id of ['frame','pvname','btns'])$(id).hidden=false;$('draw').focus()}
+}
+
+// the canvas is drawn at the screen's real pixel density, and every camera zoom is a whole number of real pixels,
+// so phone screens (density 2.6, 2.75 …) never stretch one art pixel over an uneven number of screen pixels
+// config.json holds every link, price and line of copy the shop owner edits; anything missing there keeps the built-in text
+function applyConfig(c){
+  if(!c||typeof c!=='object') return;
+  const str=v=>typeof v==='string', same=(dst,src)=>{ if(Array.isArray(src)&&src.length) dst.splice(0,dst.length,...src) };
+  if(c.links) for(const k in LINKS) if(str(c.links[k])&&(c.links[k]===''||/^https?:\/\//.test(c.links[k]))) LINKS[k]=c.links[k];
+  if(c.prices) for(const k in PRICES) if(str(c.prices[k])&&c.prices[k]) PRICES[k]=c.prices[k];
+  if(Array.isArray(c.records)) same(RECORDS,c.records.filter(r=>r&&str(r.id)&&str(r.name)&&str(r.text)));
+  if(Array.isArray(c.gachaPrizes)) same(PRIZES,c.gachaPrizes.filter(p=>p&&str(p.img)&&str(p.name)).map(p=>[p.img,p.name]));
+  if(Array.isArray(c.fortunes)) same(FORTUNES,c.fortunes.filter(f=>f&&str(f.text)).map(f=>[f.text,str(f.item)?f.item:'']));
+  if(Array.isArray(c.charms)) same(CHARMS,c.charms.filter(x=>x&&str(x.name)&&str(x.text)).map(x=>({img:[0,1,2,3].includes(x.img)?x.img:0,name:x.name,text:x.text})));
+  if(Array.isArray(c.bookPages)) same(BOOK_PAGES,c.bookPages.filter(str));
+  const gt=c.greenhouseTalk||{}, pick=(k,n)=>{ if(Array.isArray(gt[n])&&gt[n].filter(str).length) MDR_TALK[k]=gt[n].filter(str) };
+  pick('king','대왕 만두라고'); MDR_NAMES.forEach((n,i)=>pick(i,n));
+}
+let game=null;
+function startGame(){
+  game=new Phaser.Game({type:Phaser.AUTO,parent:'game',backgroundColor:'#141317',pixelArt:true,
+    scale:{mode:Phaser.Scale.NONE,width:Math.round(innerWidth*DPR),height:Math.round(innerHeight*DPR),zoom:1/DPR},scene:[Boot,Moon,Shop,Daedalus,Vdg]});
+  addEventListener('resize',()=>{ game.scale.resize(Math.round(innerWidth*DPR),Math.round(innerHeight*DPR)); game.scale.setZoom(1/DPR) });
+  window.moonGame=game;
+}
+fetch('config.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null).then(c=>{ try{ applyConfig(c) }catch(e){} startGame() });
+}
+</script>
+</body>
+</html>
